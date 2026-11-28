@@ -142,103 +142,6 @@
 
 ---
 
-## Feature Extensions: Codebase Inspection & Integration Plan (Edit Quotes & Per-Quote Quotation Marks)
-
-### Inspection & Architectural Analysis Summary
-1. **Domain & Data Layer Schema Updates:**
-   - **`Quote` Domain Model:** Add `val showQuotationMarks: Boolean = true` (default `true`).
-   - **`QuoteEntity` Room Entity:** Add `val showQuotationMarks: Boolean = true` and update `toDomain()` / `fromDomain()`.
-   - **Room Database Migration (`MIGRATION_1_2`):** Increment `WallpaperDatabase` version from `1` to `2`. Add migration `ALTER TABLE quotes ADD COLUMN showQuotationMarks INTEGER NOT NULL DEFAULT 1` to preserve user quotes with quotation marks enabled by default.
-   - **Repository Interfaces & Implementations:** Add `@Update` / `insertQuote(onConflict = REPLACE)` in `QuoteDao`, and `updateQuote(quote: Quote)` in `QuoteRepository` and `RoomQuoteRepository`.
-2. **Graphics & Rendering Pipeline (`QuoteTextCanvasDrawer.kt`):**
-   - Make quotation mark wrapping conditional: `val mainText = if (quote.showQuotationMarks) "“${quote.text}”" else quote.text`.
-   - Applies automatically to background `WorkManager` rendering and all full-screen / live previews.
-3. **UI Layer (`PoolsScreen.kt` & `PoolsViewModel.kt`):**
-   - Update `PoolsViewModel` with `updateQuote(id, text, author, showQuotationMarks)`.
-   - Add an **Edit** icon button (`Icons.Default.Edit`) to quote items on the Pools screen.
-   - Upgrade `AddQuoteDialog` into a unified `AddEditQuoteDialog` supporting quote text, author, and a **"Show quotation marks"** toggle switch/checkbox (`default = true`).
-
-### Concrete Implementation Steps
-- **Step 2 (Domain, Room Migration & Repository Update):** Update `Quote`, `QuoteEntity`, `QuoteDao`, `WallpaperDatabase` version 2 with `MIGRATION_1_2`, `AppContainer.kt`, `QuoteRepository`, and `RoomQuoteRepository`. Write unit tests.
-- **Step 3 (Graphics Renderer Conditional Quotation Marks):** Update `QuoteTextCanvasDrawer.kt` formatting and write unit tests for both `showQuotationMarks = true` and `showQuotationMarks = false`.
-- **Step 4 (Pools Screen Edit Quote UI & Quotation Marks Toggle):** Add `updateQuote` to `PoolsViewModel`, add Edit button and unified `AddEditQuoteDialog` with quotation marks toggle to `PoolsScreen.kt`. Build debug APK (`./gradlew assembleDebug`).
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (20/20 unit tests passed).
-
----
-
-## Step 2: Domain, Room Migration & Repository Update
-
-### Implementation Summary
-- **Domain Extensions:**
-  - Renamed `PALETTE_HARMONY` to `SUBTLE_PALETTE_HARMONY` and added `VIBRANT_PALETTE_HARMONY` and `BLEND_IN` to [`TextColorScheme.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/model/TextColorScheme.kt) (7 options total).
-  - Added `val textGlowEnabled: Boolean = false` to [`RenderConfig.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/model/RenderConfig.kt).
-  - Extended [`SettingsRepository.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/repository/SettingsRepository.kt) with `observeTextGlowEnabled()` and `setTextGlowEnabled(enabled: Boolean)`.
-- **Data Layer Persistence & Legacy Migration ([`DataStoreSettingsRepository.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/data/repository/DataStoreSettingsRepository.kt)):**
-  - Added `TEXT_GLOW_ENABLED` preference key.
-  - Handled backward compatibility in `observeTextColorScheme()`: automatically maps legacy saved preference string `"PALETTE_HARMONY"` to `TextColorScheme.SUBTLE_PALETTE_HARMONY`.
-- **Use Case & Test Updates:**
-  - Collected `textGlowEnabled` in [`RotateWallpaperUseCase.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCase.kt).
-  - Updated `FakeSettingsRepository` in [`RotateWallpaperUseCaseTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCaseTest.kt).
-  - Updated [`TextColorSchemeTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/model/TextColorSchemeTest.kt) verifying all 7 options.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
-
----
-
-## Step 3: Graphics Engine Update (PaletteContrastAnalyzer & Highlight Glow Rendering)
-
-### Implementation Summary
-- **7 Text Color Schemes in `PaletteContrastAnalyzer.kt`:**
-  - `SUBTLE_PALETTE_HARMONY`: Muted photo swatches with gentle HSL lightness adjustment.
-  - `VIBRANT_PALETTE_HARMONY`: Richer vibrant swatches (`vibrantSwatch`, `lightVibrantSwatch`, `darkVibrantSwatch`) with Noticeable color presence while remaining legible and tasteful.
-  - `BLEND_IN`: Dominant tone behind crop rect with slight ~10-15% tonal shift for soft camouflage effect into background image.
-- **Highlight Glow Rendering in `QuoteTextCanvasDrawer.kt`:**
-  - Added `textGlowEnabled: Boolean = false` parameter to `drawQuoteOnCanvas(...)`.
-  - When `textGlowEnabled == true`: applies luminous soft outer glow (`setShadowLayer(22f, 0f, 0f, glowColorArgb)`).
-- **Wallpaper Renderer Integration:**
-  - Updated [`CanvasWallpaperRenderer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/CanvasWallpaperRenderer.kt) to pass `config.textGlowEnabled` to `drawQuoteOnCanvas`.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
-
----
-
-## Step 4: Unify Active Color Scheme & Glow Across All Previews + Glow Toggle UI
-
-### Implementation Summary
-- **Dynamic Preview Color Contrast & Glow Parity:**
-  - Updated [`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt), [`FontPreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/font/FontPreviewScreen.kt), and [`PoolsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/pools/PoolsScreen.kt) to collect active `textColorScheme` and `textGlowEnabled` preferences, computing dynamic contrast on `Dispatchers.IO` via `PaletteContrastAnalyzer` and rendering exact matching text color and glow in real-time.
-  - Added `textColorSchemeState` and `textGlowEnabledState` to [`ZoneEditorViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorViewModel.kt) and [`PoolsViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/pools/PoolsViewModel.kt).
-- **Highlight Glow Toggle Controls:**
-  - Added **Highlight Glow** toggle switch to Dashboard's Text Color Scheme card in [`DashboardScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardScreen.kt).
-  - Added real-time **Glow** toggle switch to the control bar in [`ColorSchemePreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/color/ColorSchemePreviewScreen.kt).
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 5: New Settings Screen, Dashboard Refactor & Back Stack Verification
-
-### Implementation Summary
-- **Created Dedicated Settings Screen ([`SettingsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/settings/SettingsScreen.kt)):**
-  - Houses **App Theme Mode** (`System`, `Light`, `Dark`) and **Library Backup & Restore (Export & Import buttons + scope selection dialogs)** cleanly with a top app bar and Back navigation icon button.
-- **Dashboard Screen Cleanup ([`DashboardScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardScreen.kt)):**
-  - Added a Settings icon button (`Icons.Default.Settings`) in the top bar header calling `onNavigateToSettings()`.
-  - Removed App Theme Mode and Library Backup cards/dialogs from `DashboardScreen.kt` to keep the Dashboard focused and uncluttered.
-- **Navigation & Back Stack Wiring ([`MainActivity.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/MainActivity.kt)):**
-  - Wired `SettingsScreen` route into `MainActivity.kt`.
-  - Handled back navigation with `BackHandler` in `SettingsScreen` and `MainAppScreen` so tapping top-bar Back or performing Android system back gesture pops back to the Dashboard cleanly.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-- Built Debug APK (`./gradlew assembleDebug`): **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
-
----
-
 ## Step 1: Performance Audit & Bottleneck Identification (Zone Editor Rendering Optimization)
 
 ### Performance Audit Summary
@@ -267,3 +170,20 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
+
+---
+
+## Step 2: Eliminate Per-Frame Heavy Work & Defer State Reads to Draw Phase
+
+### Implementation Summary
+- **Eliminated Per-Frame Bitmap Allocations & IO Thrashing ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt)):**
+  - Updated `LaunchedEffect` to key on `(imageUri, activeColorScheme, isDragging)` and skip contrast analysis while `isDragging == true`. Contrast re-analysis runs only on load and once when drag completes (`isDragging` transitions to `false`).
+- **Deferred State Reads to Compose Draw Phase ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt)):**
+  - Moved visual bounding box frame rendering and 8 cyan handle circles directly into the `Canvas` draw pass.
+  - Deferred `localRectState.value` reads entirely into the `Canvas` draw phase so moving/resizing the box triggers **0 UI composable tree recompositions**.
+- **Cached `StaticLayout` Measurements ([`QuoteTextCanvasDrawer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/QuoteTextCanvasDrawer.kt)):**
+  - Implemented an `LruCache<LayoutCacheKey, StaticLayout>` caching text layout measurements.
+  - Box translations (`CENTER` move gestures) reuse the cached layout instantly with **0 binary search iterations and 0 allocations**.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).

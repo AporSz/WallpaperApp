@@ -13,11 +13,29 @@ import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.Log
+import android.util.LruCache
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextOrientation
 import java.io.File
 
 object QuoteTextCanvasDrawer {
+
+    private data class LayoutCacheKey(
+        val lineWidthPx: Int,
+        val maxHeightPx: Int,
+        val quoteId: String,
+        val quoteText: String,
+        val quoteAuthor: String,
+        val showQuotes: Boolean,
+        val fontId: String,
+        val isBold: Boolean,
+        val isItalic: Boolean,
+        val textColorArgb: Int,
+        val textGlowEnabled: Boolean,
+        val scaledDensity: Float
+    )
+
+    private val layoutCache = LruCache<LayoutCacheKey, StaticLayout>(30)
 
     fun resolveTypeface(fontId: String, isBold: Boolean, isItalic: Boolean): Typeface {
         return try {
@@ -101,19 +119,41 @@ object QuoteTextCanvasDrawer {
         val layoutLineWidthPx = if (isVertical) boxHeightPx else boxWidthPx
         val layoutMaxHeightPx = if (isVertical) boxWidthPx else boxHeightPx
 
-        val minFontSp = 10.0f
-        val maxFontSp = ((layoutMaxHeightPx / scaledDensity) * 0.75f).coerceIn(12.0f, 150.0f)
-
-        val optimalLayout = findOptimalTextLayout(
-            quote = quote,
-            textPaint = textPaint,
-            layoutLineWidthPx = layoutLineWidthPx,
-            layoutMaxHeightPx = layoutMaxHeightPx,
-            minSp = minFontSp,
-            maxSp = maxFontSp,
-            scaledDensity = scaledDensity,
-            textColor = textColorArgb
+        val cacheKey = LayoutCacheKey(
+            lineWidthPx = layoutLineWidthPx,
+            maxHeightPx = layoutMaxHeightPx,
+            quoteId = quote.id,
+            quoteText = quote.text,
+            quoteAuthor = quote.author ?: "",
+            showQuotes = quote.showQuotationMarks,
+            fontId = fontId,
+            isBold = isBold,
+            isItalic = isItalic,
+            textColorArgb = textColorArgb,
+            textGlowEnabled = textGlowEnabled,
+            scaledDensity = scaledDensity
         )
+
+        val cachedLayout = layoutCache.get(cacheKey)
+        val optimalLayout = if (cachedLayout != null) {
+            cachedLayout
+        } else {
+            val minFontSp = 10.0f
+            val maxFontSp = ((layoutMaxHeightPx / scaledDensity) * 0.75f).coerceIn(12.0f, 150.0f)
+
+            val newlyComputed = findOptimalTextLayout(
+                quote = quote,
+                textPaint = textPaint,
+                layoutLineWidthPx = layoutLineWidthPx,
+                layoutMaxHeightPx = layoutMaxHeightPx,
+                minSp = minFontSp,
+                maxSp = maxFontSp,
+                scaledDensity = scaledDensity,
+                textColor = textColorArgb
+            )
+            layoutCache.put(cacheKey, newlyComputed)
+            newlyComputed
+        }
 
         val centerX = leftPx + boxWidthPx / 2f
         val centerY = topPx + boxHeightPx / 2f

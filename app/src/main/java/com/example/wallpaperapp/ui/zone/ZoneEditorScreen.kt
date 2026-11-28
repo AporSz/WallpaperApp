@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,17 +24,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.wallpaperapp.domain.engine.ContrastResult
@@ -51,7 +45,6 @@ import com.example.wallpaperapp.ui.components.CleanWallpaperPreviewScaffold
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun ZoneEditorScreen(
@@ -73,6 +66,10 @@ fun ZoneEditorScreen(
     val sampleQuote by viewModel.sampleQuote.collectAsState()
     val imageUri by viewModel.sampleImageUri.collectAsState()
 
+    var isDragging by remember { mutableStateOf(false) }
+    var useLongQuotePreview by remember { mutableStateOf(false) }
+    var isCleanPreviewMode by remember { mutableStateOf(false) }
+
     var contrastResult by remember {
         mutableStateOf(
             ContrastResult(
@@ -83,43 +80,43 @@ fun ZoneEditorScreen(
         )
     }
 
-    LaunchedEffect(imageUri, localRect, activeColorScheme) {
-        withContext(Dispatchers.IO) {
-            val analyzer = PaletteContrastAnalyzer()
-            val bitmap = if (!imageUri.isNullOrEmpty()) {
-                try {
-                    val uri = Uri.parse(imageUri)
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)
+    // Run contrast analysis ONLY on load and when drag finishes (isDragging == false)
+    LaunchedEffect(imageUri, activeColorScheme, isDragging) {
+        if (!isDragging) {
+            val rectToAnalyze = localRect
+            withContext(Dispatchers.IO) {
+                val analyzer = PaletteContrastAnalyzer()
+                val bitmap = if (!imageUri.isNullOrEmpty()) {
+                    try {
+                        val uri = Uri.parse(imageUri)
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            BitmapFactory.decodeStream(stream)
+                        }
+                    } catch (_: Exception) {
+                        null
                     }
-                } catch (_: Exception) {
+                } else {
                     null
                 }
-            } else {
-                null
-            }
 
-            if (bitmap != null) {
-                val computed = analyzer.analyzeContrast(bitmap, localRect, activeColorScheme)
-                withContext(Dispatchers.Main) {
-                    contrastResult = computed
-                }
-                bitmap.recycle()
-            } else {
-                withContext(Dispatchers.Main) {
-                    contrastResult = ContrastResult(
-                        textColorArgb = android.graphics.Color.WHITE,
-                        shadowColorArgb = android.graphics.Color.BLACK,
-                        isDarkBackground = true
-                    )
+                if (bitmap != null) {
+                    val computed = analyzer.analyzeContrast(bitmap, rectToAnalyze, activeColorScheme)
+                    withContext(Dispatchers.Main) {
+                        contrastResult = computed
+                    }
+                    bitmap.recycle()
+                } else {
+                    withContext(Dispatchers.Main) {
+                        contrastResult = ContrastResult(
+                            textColorArgb = android.graphics.Color.WHITE,
+                            shadowColorArgb = android.graphics.Color.BLACK,
+                            isDarkBackground = true
+                        )
+                    }
                 }
             }
         }
     }
-
-    var isDragging by remember { mutableStateOf(false) }
-    var useLongQuotePreview by remember { mutableStateOf(false) }
-    var isCleanPreviewMode by remember { mutableStateOf(false) }
 
     val longQuote = remember {
         Quote(
@@ -169,22 +166,9 @@ fun ZoneEditorScreen(
             }
         }
     ) { isClean ->
-        val containerWidthPx = this.constraints.maxWidth.toFloat()
-        val containerHeightPx = this.constraints.maxHeight.toFloat()
         val density = LocalDensity.current
-
-        val leftPx = localRect.left * containerWidthPx
-        val topPx = localRect.top * containerHeightPx
-        val widthPx = localRect.width * containerWidthPx
-        val heightPx = localRect.height * containerHeightPx
-
-        val widthDp = with(density) { widthPx.toDp() }
-        val heightDp = with(density) { heightPx.toDp() }
-
-        // Magnetic snap thresholds
-        val centerSnapThreshold = 0.015f
-        val isNearVerticalCenter = abs(localRect.left + localRect.width / 2f - 0.5f) < centerSnapThreshold
-        val isNearHorizontalCenter = abs(localRect.top + localRect.height / 2f - 0.5f) < centerSnapThreshold
+        val currentLocalRectState = rememberUpdatedState(localRect)
+        val currentIsDraggingState = rememberUpdatedState(isDragging)
 
         // 1. Background Image
         if (!imageUri.isNullOrEmpty()) {
@@ -202,9 +186,25 @@ fun ZoneEditorScreen(
             )
         }
 
-        // 2. Dimmed Scrim & Canvas Text Render
+        // 2. High-Performance GPU Canvas Pass (Deferred state reads of localRect to Draw Phase)
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val containerWidthPx = size.width
+            val containerHeightPx = size.height
+
+            val currentRect = currentLocalRectState.value
+            val isCurrentlyDragging = currentIsDraggingState.value
+
+            val leftPx = currentRect.left * containerWidthPx
+            val topPx = currentRect.top * containerHeightPx
+            val widthPx = currentRect.width * containerWidthPx
+            val heightPx = currentRect.height * containerHeightPx
+
+            val centerSnapThreshold = 0.015f
+            val isNearVerticalCenter = abs(currentRect.left + currentRect.width / 2f - 0.5f) < centerSnapThreshold
+            val isNearHorizontalCenter = abs(currentRect.top + currentRect.height / 2f - 0.5f) < centerSnapThreshold
+
             if (!isClean) {
+                // Dimmed Scrim
                 val scrimColor = Color.Black.copy(alpha = 0.45f)
                 drawRect(scrimColor, Offset(0f, 0f), Size(containerWidthPx, topPx))
                 drawRect(scrimColor, Offset(0f, topPx + heightPx), Size(containerWidthPx, containerHeightPx - (topPx + heightPx)))
@@ -212,7 +212,7 @@ fun ZoneEditorScreen(
                 drawRect(scrimColor, Offset(leftPx + widthPx, topPx), Size(containerWidthPx - (leftPx + widthPx), heightPx))
 
                 // Dynamic Alignment Guiding Lines
-                if (isDragging) {
+                if (isCurrentlyDragging) {
                     val strokeW = 1.dp.toPx()
                     val vertCenterColor = if (isNearVerticalCenter) Color(0xFF00E5FF) else Color.White.copy(alpha = 0.5f)
                     val vertStrokeW = if (isNearVerticalCenter) 2.dp.toPx() else strokeW
@@ -231,7 +231,7 @@ fun ZoneEditorScreen(
                 }
             }
 
-            // 1:1 Bounding-Box-Filling Native Canvas Render with Dynamic Contrast & Glow
+            // Native Canvas Text Render
             drawIntoCanvas { composeCanvas ->
                 val nativeCanvas = composeCanvas.nativeCanvas
                 val activeQuoteObj = activeQuote ?: Quote("preview", "The journey of a thousand miles begins with a single step.", "Lao Tzu")
@@ -252,46 +252,36 @@ fun ZoneEditorScreen(
                     textGlowEnabled = textGlowEnabled
                 )
             }
+
+            if (!isClean) {
+                // Visual Bounding Box Frame
+                drawRect(Color(0x2200E5FF), Offset(leftPx, topPx), Size(widthPx, heightPx))
+                drawRect(Color(0xFF00E5FF), Offset(leftPx, topPx), Size(widthPx, heightPx), style = Stroke(2.dp.toPx()))
+
+                // Visual Corner & Edge Handles (8 cyan circles drawn in Canvas)
+                val handleRadiusPx = 12.dp.toPx()
+                val strokeWidthPx = 2.dp.toPx()
+
+                val handleCenters = listOf(
+                    Offset(leftPx, topPx),
+                    Offset(leftPx + widthPx, topPx),
+                    Offset(leftPx, topPx + heightPx),
+                    Offset(leftPx + widthPx, topPx + heightPx),
+                    Offset(leftPx + widthPx / 2f, topPx),
+                    Offset(leftPx + widthPx / 2f, topPx + heightPx),
+                    Offset(leftPx, topPx + heightPx / 2f),
+                    Offset(leftPx + widthPx, topPx + heightPx / 2f)
+                )
+
+                handleCenters.forEach { center ->
+                    drawCircle(Color(0xFF00E5FF), radius = handleRadiusPx, center = center)
+                    drawCircle(Color.White, radius = handleRadiusPx, center = center, style = Stroke(strokeWidthPx))
+                }
+            }
         }
 
         if (!isClean) {
-            // 4. Visual Active Bounding Box Overlay Window
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
-                    .size(widthDp, heightDp)
-                    .background(Color(0x2200E5FF))
-                    .border(2.dp, Color(0xFF00E5FF), RoundedCornerShape(4.dp))
-                    .clipToBounds()
-            )
-
-            // 5. Visual Corner & Edge Handles (8 cyan circles)
-            val handleSizeDp = 24.dp
-            val handleOffsetDp = 12.dp
-
-            val handlePositions = listOf(
-                HandleType.TOP_LEFT to IntOffset((leftPx - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx - with(density) { handleOffsetDp.toPx() }).roundToInt()),
-                HandleType.TOP_RIGHT to IntOffset((leftPx + widthPx - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx - with(density) { handleOffsetDp.toPx() }).roundToInt()),
-                HandleType.BOTTOM_LEFT to IntOffset((leftPx - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx + heightPx - with(density) { handleOffsetDp.toPx() }).roundToInt()),
-                HandleType.BOTTOM_RIGHT to IntOffset((leftPx + widthPx - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx + heightPx - with(density) { handleOffsetDp.toPx() }).roundToInt()),
-                HandleType.TOP to IntOffset((leftPx + widthPx / 2f - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx - with(density) { handleOffsetDp.toPx() }).roundToInt()),
-                HandleType.BOTTOM to IntOffset((leftPx + widthPx / 2f - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx + heightPx - with(density) { handleOffsetDp.toPx() }).roundToInt()),
-                HandleType.LEFT to IntOffset((leftPx - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx + heightPx / 2f - with(density) { handleOffsetDp.toPx() }).roundToInt()),
-                HandleType.RIGHT to IntOffset((leftPx + widthPx - with(density) { handleOffsetDp.toPx() }).roundToInt(), (topPx + heightPx / 2f - with(density) { handleOffsetDp.toPx() }).roundToInt())
-            )
-
-            handlePositions.forEach { (_, offset) ->
-                Box(
-                    modifier = Modifier
-                        .offset { offset }
-                        .size(handleSizeDp)
-                        .background(Color(0xFF00E5FF), CircleShape)
-                        .border(2.dp, Color.White, CircleShape)
-                )
-            }
-
-            // 6. Unified Anchor-Based Touch Hit-Test & Drag/Resize Overlay
-            val currentLocalRectState = rememberUpdatedState(localRect)
+            // Unified Anchor-Based Touch Hit-Test & Drag/Resize Overlay (Pure Gesture Processing)
             val cornerHitRadiusPx = with(density) { 40.dp.toPx() }
             val edgeHitBandPx = with(density) { 32.dp.toPx() }
 
@@ -301,6 +291,9 @@ fun ZoneEditorScreen(
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            val containerWidthPx = size.width.toFloat()
+                            val containerHeightPx = size.height.toFloat()
+
                             val hitHandle = CropBoxHitTester.hitTest(
                                 rect = currentLocalRectState.value,
                                 containerWidthPx = containerWidthPx,
