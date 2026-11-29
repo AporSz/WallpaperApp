@@ -153,6 +153,7 @@ fun MainAppScreen(
     if (showSettingsScreen) {
         SettingsScreen(
             viewModel = dashboardViewModel,
+            snackbarHostState = snackbarHostState,
             onNavigateBack = { showSettingsScreen = false }
         )
     } else if (showFontPreviewScreen) {

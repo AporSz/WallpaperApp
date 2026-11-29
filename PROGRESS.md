@@ -522,3 +522,18 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (36/36 unit tests passed).
+
+---
+
+## Fix Issue #82: Wire `SnackbarHost` & Message Collection in `SettingsScreen`
+
+### Implementation Summary
+- **Wired `SnackbarHost` in `SettingsScreen` ([`SettingsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/settings/SettingsScreen.kt)):**
+  - Added `snackbarHostState: SnackbarHostState` parameter to `SettingsScreen`.
+  - Configured `Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) })` in `SettingsScreen`.
+  - Added a `LaunchedEffect(Unit)` in `SettingsScreen` collecting `viewModel.message` and displaying snackbars via `snackbarHostState.showSnackbar(msg)`.
+- **Wired In Activity ([`MainActivity.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/MainActivity.kt)):**
+  - Passed `snackbarHostState` from `MainAppScreen` to `SettingsScreen`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (36/36 unit tests passed).

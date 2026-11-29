@@ -597,6 +597,8 @@ Have `renderWallpaper` return a sealed result (e.g., `RenderResult.Success(bitma
 
 ### 82. `SettingsScreen` silently drops all library Export/Import feedback and errors
 
+> **Status:** ✅ Resolved — Passed `snackbarHostState` to `SettingsScreen`, added `SnackbarHost` to `SettingsScreen`'s `Scaffold`, and added a `LaunchedEffect(Unit)` in `SettingsScreen` collecting `viewModel.message` so export/import feedback snackbars display cleanly.
+
 **Files:**
 - `MainActivity.kt` (`MainAppScreen`, lines 153–173)
 - `ui/settings/SettingsScreen.kt` (`SettingsScreen`, lines 49–95)
