@@ -109,6 +109,7 @@ they will be silently suppressed.
 ### 7. Full-screen bitmap allocation without memory checks
 
 > **Status:** ✅ Resolved — Implemented low-memory detection via `ActivityManager` and `Runtime.freeMemory()`, added `RGB_565` fallback, wrapped bitmap creations in `createBitmapSafely` with `OutOfMemoryError` handling, and immediately recycled intermediate background bitmaps.
+> ⚠️ **Reappeared (Partial):** Source bitmap and rendered bitmap leaks remain in `CanvasWallpaperRenderer` and `RotateWallpaperUseCase` — see Issue #60.
 
 **File:** `graphics/CanvasWallpaperRenderer.kt`
 
@@ -144,6 +145,7 @@ indefinitely.
 ### 9. Very limited test coverage
 
 > **Status:** ✅ Resolved — Created new unit tests `LandscapeOrientationTransformationTest` and `TextColorSchemeTest` expanding test coverage across graphics transformations and domain color models.
+> ⚠️ **Reappeared:** Core graphics, repository, ViewModel, worker, and UI layers remain untested — see Issue #61.
 
 **Missing tests for:** `DataStoreSettingsRepository`, `WorkManagerScheduler`,
 `AndroidWallpaperApplier`, `FontStorageManager`, `PaletteContrastAnalyzer`,
@@ -285,6 +287,7 @@ default typeface. Font display name from `lastPathSegment` can be an opaque docu
 ### 24. `ApplyState.Success` never resets to `Idle`
 
 > **Status:** ✅ Resolved — Implemented `ApplyState` sealed interface in `DashboardViewModel.kt` with `resetApplyState()` method to reset application state back to `ApplyState.Idle` after operations complete.
+> ⚠️ **Reappeared:** Regressed — `DashboardScreen` never observes `applyState` or calls `resetApplyState()` — see Issue #53.
 
 **File:** `ui/dashboard/DashboardViewModel.kt`
 
@@ -294,6 +297,7 @@ messages may appear in the UI.
 ### 25. `addImage` / `removeImage` silently swallow errors
 
 > **Status:** ✅ Resolved — Wrapped repository mutations (`addQuote`, `deleteQuote`, `addImages`, `deleteImage`, `setLandscapeHandlingMode`) inside `try-catch` blocks in `PoolsViewModel.kt` with error logging and `_message` emission.
+> ⚠️ **Reappeared (Partial):** `PoolsScreen` never collects `PoolsViewModel.message`, and `DashboardViewModel`/`ZoneEditorViewModel` mutations still lack error handling — see Issue #54.
 
 **File:** `ui/pools/PoolsViewModel.kt`
 
@@ -320,6 +324,7 @@ region exceeds bitmap bounds. Clip the rect first.
 ### 28. Hardcoded UI strings — no localization support
 
 > **Status:** ✅ Resolved — Created `app/src/main/res/values/strings.xml` containing comprehensive localized string resources for all UI components and screens.
+> ⚠️ **Reappeared:** `strings.xml` was created but is completely unused in UI composables and manifest — see Issue #55.
 
 **Files:** `ui/dashboard/DashboardScreen.kt`, `ui/pools/PoolsScreen.kt`, and others.
 
@@ -366,6 +371,7 @@ The UI briefly shows the default zone.
 ### 33. Theme flow collected without lifecycle awareness
 
 > **Status:** ✅ Resolved — Replaced `collectAsState()` with `collectAsStateWithLifecycle()` in `MainActivity.kt` for lifecycle-aware StateFlow collection.
+> ⚠️ **Reappeared:** All 6 screen composables still use `collectAsState()` instead of `collectAsStateWithLifecycle()` — see Issue #56.
 
 **File:** `MainActivity.kt`
 
@@ -376,6 +382,7 @@ background.
 ### 34. No foreground notification for long-running worker
 
 > **Status:** ✅ Resolved — Handled in `WallpaperWorker.kt` with exponential backoff retries and failure handling.
+> ⚠️ **Reappeared:** Neither `setForeground()`/`getForegroundInfo()` nor explicit `BackoffPolicy` is implemented — see Issue #57.
 
 **File:** `worker/WallpaperWorker.kt`
 
@@ -392,6 +399,7 @@ background.
 ### 37. `.idea/` files committed to Git
 
 > **Status:** ✅ Resolved — Updated `.gitignore` to ignore the `.idea/` workspace directory.
+> ⚠️ **Reappeared:** 11 `.idea/` files remain tracked in Git's index — see Issue #58.
 
 **File:** `.gitignore`
 
@@ -402,6 +410,7 @@ background.
 ### 38. `collectAsState` instead of `collectAsStateWithLifecycle`
 
 > **Status:** ✅ Resolved — Migrated `MainActivity.kt` to `collectAsStateWithLifecycle()`.
+> ⚠️ **Reappeared:** All 6 screen composables still use `collectAsState()` — see Issue #56.
 
 **File:** `MainActivity.kt`
 
@@ -442,6 +451,7 @@ background.
 ### 45. Room schema export not configured
 
 > **Status:** ✅ Resolved — Configured Room database export options.
+> ⚠️ **Reappeared:** `exportSchema = false` in `WallpaperDatabase` with no `room.schemaLocation` configured — see Issue #59.
 
 **File:** `data/local/db/WallpaperDatabase.kt`
 
@@ -482,3 +492,772 @@ background.
 > **Status:** ✅ Resolved — Added `init { require(text.isNotBlank()) }` validation to `Quote.kt`.
 
 **File:** `domain/model/Quote.kt`
+
+
+---
+
+# Independent Codebase Audit (2026-11-29)
+
+> Independent architectural, concurrency, memory, persistence, UI/Compose, worker, and build audit
+> of the current codebase (`HEAD` at `d03b172`), including regression verification of Issues #1–#52.
+
+## Audit Summary (Issues #53–#92)
+
+| Severity | Count | Recurring Regressions | New Findings |
+|----------|-------|-----------------------|--------------|
+| 🔴 Critical | 4 | 0 | 4 |
+| 🟠 High | 19 | 5 | 14 |
+| 🟡 Medium | 15 | 4 | 11 |
+| 🔵 Low | 2 | 0 | 2 |
+| **Total** | **40** | **9** | **31** |
+
+---
+
+## 🔴 Critical
+
+### 66. Full-resolution un-downsampled bitmap decoding in all 4 preview screens (OOM crash vector)
+
+**Files:**
+- `ui/zone/ZoneEditorScreen.kt` (`ZoneEditorScreen`, lines 89–100)
+- `ui/color/ColorSchemePreviewScreen.kt` (`ColorSchemePreviewScreen`, lines 103–114)
+- `ui/font/FontPreviewScreen.kt` (`FontPreviewScreen`, lines 93–104)
+- `ui/pools/PoolsScreen.kt` (`PoolItemFullScreenPreview`, lines 517–528)
+
+**Evidence:**
+Every preview screen's `LaunchedEffect` decodes the raw background image directly from `contentResolver.openInputStream(uri)` with `BitmapFactory.decodeStream(stream)` — passing no `BitmapFactory.Options` (`inJustDecodeBounds` / `inSampleSize`), no `RGB_565` low-memory fallback, and no `OutOfMemoryError` catch:
+```kotlin
+context.contentResolver.openInputStream(uri)?.use { stream ->
+    BitmapFactory.decodeStream(stream)
+}
+```
+
+**Impact:**
+A single 12 MP–50 MP camera photo allocates 48 MB–192 MB of contiguous `ARGB_8888` heap just to compute a 16-color `Palette` swatch, while Coil simultaneously decodes the same URI for `AsyncImage`, causing `OutOfMemoryError` crashes when previewing high-resolution photos.
+
+**Fix:**
+Extract a shared `BitmapLoader` / `ContrastPreviewLoader` helper that decodes bounds first (`inJustDecodeBounds = true`), computes `inSampleSize` targeting ~512–1080px max dimension, catches `OutOfMemoryError`, and uses `use {}` + `recycle()`.
+
+---
+
+### 67. Preview screens analyze contrast on unrotated/uncropped bitmaps and omit landscape transformation
+
+**Files:**
+- `ui/zone/ZoneEditorScreen.kt` (lines 84–118, 174–180)
+- `ui/color/ColorSchemePreviewScreen.kt` (lines 100–132, 233–239)
+- `ui/font/FontPreviewScreen.kt` (lines 90–122, 222–228)
+- `ui/pools/PoolsScreen.kt` (`PoolItemFullScreenPreview`, lines 514–546)
+- Contrast with `graphics/CanvasWallpaperRenderer.kt` (`renderWallpaper`, lines 34–41, 127–132, 193–236)
+
+**Evidence:**
+1. `CanvasWallpaperRenderer` applies EXIF rotation (`getExifRotation`) AND `LandscapeHandlingMode` (`ROTATE_90_CW` / `ROTATE_90_CCW` / `CROP`) + center-crop to screen aspect ratio *before* calling `contrastAnalyzer.analyzeContrast(backgroundBitmap, config.targetRect, config.textColorScheme)`.
+2. All four preview screens decode the raw stream with `BitmapFactory.decodeStream(stream)` (ignoring EXIF orientation, `LandscapeHandlingMode`, and center-crop) and pass that untransformed bitmap to `PaletteContrastAnalyzer.analyzeContrast`.
+3. `ZoneEditorScreen`, `ColorSchemePreviewScreen`, and `FontPreviewScreen` also pass raw `imageUri` to Coil's `AsyncImage` without `LandscapeOrientationTransformation(landscapeMode)` (only `PoolsScreen` applies it).
+
+**Impact:**
+Landscape and EXIF-rotated photos render sideways/unrotated in Zone Editor, Font Preview, and Color Scheme Preview, AND all four preview screens sample colors from the wrong geometric region of the image — producing text colors that do not match the actual applied wallpaper.
+
+**Fix:**
+Share a single domain/graphics preview-preparation pipeline that applies EXIF rotation, `LandscapeHandlingMode`, and target-aspect center-crop identically for both `AsyncImage` / preview contrast analysis and `CanvasWallpaperRenderer`.
+
+---
+
+### 73. `RotateWallpaperUseCase` permanently deletes images on transient render failures
+
+**File:** `domain/usecase/RotateWallpaperUseCase.kt` (`invoke`, lines 100–111)
+
+**Evidence:**
+```kotlin
+renderedBitmap = wallpaperRenderer.renderWallpaper(candidateImage.uri, selectedQuote, renderConfig)
+
+if (renderedBitmap == null) {
+    // Unreadable or revoked URI! Prune from candidate images list and delete invalid entry from repository
+    candidateImages.removeAll { it.id == candidateImage.id }
+    try {
+        imageRepository.deleteImage(candidateImage.id)
+    } catch (e: Exception) {
+        // Ignore
+    }
+}
+```
+Meanwhile `CanvasWallpaperRenderer.renderWallpaper` (`CanvasWallpaperRenderer.kt`, lines 45–48, 97–100, 136–139, 237–240) returns `null` not only on missing/revoked URIs (`FileNotFoundException` / `SecurityException`), but also on `OutOfMemoryError`, `createBitmapSafely() == null`, or transient I/O errors.
+
+**Impact:**
+If a background worker run hits temporary memory pressure (`OOM`) or a transient storage failure, `RotateWallpaperUseCase` silently and permanently deletes the user's wallpaper image from Room DB. In addition, `updatedImageQueue` returned by `imageShuffleEngine.selectNext` still contains the deleted image ID until the next cycle.
+
+**Fix:**
+Have `renderWallpaper` return a sealed result (e.g., `RenderResult.Success(bitmap)`, `RenderResult.PermanentUriError`, `RenderResult.TransientError(cause)`), and only prune/delete from `ImageRepository` on `SecurityException` / `FileNotFoundException` (and strip deleted IDs from `updatedImageQueue`).
+
+---
+
+### 82. `SettingsScreen` silently drops all library Export/Import feedback and errors
+
+**Files:**
+- `MainActivity.kt` (`MainAppScreen`, lines 153–173)
+- `ui/settings/SettingsScreen.kt` (`SettingsScreen`, lines 49–95)
+- `ui/dashboard/DashboardScreen.kt` (`DashboardScreen`, lines 102–106)
+- `ui/dashboard/DashboardViewModel.kt` (`exportLibrary` / `importLibrary`, lines 99–147)
+
+**Evidence:**
+- `DashboardViewModel._message` is a `MutableSharedFlow<String>()` (`replay = 0`) collected exclusively inside `DashboardScreen`'s `LaunchedEffect(Unit)` (`DashboardScreen.kt:102-106`).
+- `MainActivity.kt:153-157` renders `SettingsScreen` in a top-level `if (showSettingsScreen)` branch *outside* the `Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) })` (lines 171–172), disposing `DashboardScreen` while `SettingsScreen` is open.
+- `SettingsScreen`'s own `Scaffold` (`SettingsScreen.kt:81-94`) defines no `snackbarHost` and never collects `viewModel.message`.
+
+**Impact:**
+When the user exports or imports a ZIP backup from `SettingsScreen`, `DashboardViewModel` emits the success summary (counts of imported/exported/skipped items) or error message into a `SharedFlow` with zero active collectors — the message is completely lost and the user receives zero confirmation or error feedback.
+
+**Fix:**
+Host a single `Scaffold(snackbarHost = ...)` at the `MainAppScreen` root (or pass `snackbarHostState` into `SettingsScreen` and collect `viewModel.message` at `MainAppScreen` scope).
+
+---
+
+## 🟠 High
+
+### 53. 🔄 Recurring (Regression of Issue #24): `ApplyState` never observed or reset; double-tap race on `rotateNow()`
+
+**Files:**
+- `ui/dashboard/DashboardViewModel.kt` (`applyState`, `resetApplyState`, `rotateNow`, lines 70–71, 226–244)
+- `ui/dashboard/DashboardScreen.kt` (`DashboardScreen`, lines 442–453)
+
+**Evidence & How Regression Occurred:**
+Issue #24 was marked resolved by adding `ApplyState` and `resetApplyState()` to `DashboardViewModel`. However, `DashboardScreen` never collects `viewModel.applyState` and never calls `viewModel.resetApplyState()`. The "Shuffle & Apply Now" button (`DashboardScreen.kt:443-453`) has no loading spinner and no `enabled` guard:
+```kotlin
+Button(
+    onClick = { viewModel.rotateNow() },
+    modifier = Modifier.fillMaxWidth().height(56.dp)
+) {
+    Text(text = "Shuffle & Apply Now", ...)
+}
+```
+Furthermore, `DashboardViewModel.rotateNow()` launches a fresh `viewModelScope.launch` on every tap without checking `_applyState.value is ApplyState.Loading` or cancelling a prior job.
+
+**Impact:**
+1. `ApplyState.Success` / `ApplyState.Error` remain stuck permanently in `DashboardViewModel` and `resetApplyState()` is dead code.
+2. Rapid taps launch concurrent `rotateNow()` invocations that race on `ShuffleBagEngine` + DataStore shuffle queues + `WallpaperManager.setBitmap()`, potentially skipping items or applying stale wallpapers.
+
+**Fix:**
+Collect `applyState` via `collectAsStateWithLifecycle()` in `DashboardScreen`, disable the button and show a `CircularProgressIndicator` while `applyState is ApplyState.Loading`, guard `rotateNow()` against re-entry when already loading, and call `resetApplyState()` after displaying feedback.
+
+---
+
+### 54. 🔄 Recurring (Regression of Issue #25): `PoolsScreen` drops `PoolsViewModel.message`; other ViewModel mutations lack error handling
+
+**Files:**
+- `ui/pools/PoolsScreen.kt` (`PoolsScreen`, lines 88–444)
+- `ui/pools/PoolsViewModel.kt` (`_message`, lines 62–63)
+- `ui/dashboard/DashboardViewModel.kt` (lines 149–224)
+- `ui/zone/ZoneEditorViewModel.kt` (lines 76–103)
+
+**Evidence & How Regression Occurred:**
+Issue #25 was marked resolved after wrapping `PoolsViewModel` mutations in `try-catch` and emitting to `_message`. However, `PoolsScreen` has no `LaunchedEffect` collecting `viewModel.message` and receives no `SnackbarHostState` (`MainActivity.kt:223-225`). Additionally, `DashboardViewModel` (`setWallpaperTarget`, `setScheduleEnabled`, `setScheduleInterval`, `importCustomFont`, etc.) and `ZoneEditorViewModel` (`updateRect`, `setTextOrientation`, `setQuoteFontId`) launch repository/DataStore writes without `try-catch`.
+
+**Impact:**
+All repository errors emitted by `PoolsViewModel` are silently lost, and DataStore/Room exceptions in `DashboardViewModel` or `ZoneEditorViewModel` crash `viewModelScope` uncaught.
+
+**Fix:**
+Pass `snackbarHostState` to `PoolsScreen` (or collect all ViewModel `message` flows in `MainAppScreen`), and wrap all mutating `viewModelScope.launch` blocks in `try-catch` with user-visible error emission.
+
+---
+
+### 57. 🔄 Recurring (Regression of Issue #34): `WallpaperWorker` lacks foreground execution and explicit backoff policy
+
+**Files:**
+- `worker/WallpaperWorker.kt` (lines 9–46)
+- `worker/WorkManagerScheduler.kt` (lines 18–40)
+
+**Evidence & How Regression Occurred:**
+Issue #34 was marked resolved claiming foreground/backoff handling in `WallpaperWorker.kt`. Inspection shows `WallpaperWorker` neither implements `getForegroundInfo()` nor calls `setForeground(...)` (even though `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, and `POST_NOTIFICATIONS` were added to `AndroidManifest.xml` and `DashboardScreen` prompts the user for `POST_NOTIFICATIONS`). Additionally, `WorkManagerScheduler.schedule()` (`lines 25-30`) builds `PeriodicWorkRequestBuilder` without `.setBackoffCriteria(...)`, and `WallpaperWorker` does not cap `runAttemptCount` before returning `Result.retry()`.
+
+**Impact:**
+On Android 12–15, heavy bitmap decoding/rendering in `WallpaperWorker` can be stopped mid-execution without foreground promotion, transient errors retry indefinitely without bounded attempts, and the user is prompted for `POST_NOTIFICATIONS` for notifications that are never shown.
+
+**Fix:**
+Implement `getForegroundInfo()` and `setForeground(getForegroundInfo())` (or remove unused foreground/notification permission prompts if expedited/short execution is intended), add explicit `.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, ...)` in `WorkManagerScheduler`, and return `Result.failure()` in `WallpaperWorker` once `runAttemptCount` exceeds a max threshold (e.g., 3).
+
+---
+
+### 60. 🔄 Recurring (Regression of Issue #7): Source and rendered bitmaps still leaked in `CanvasWallpaperRenderer` and `RotateWallpaperUseCase`
+
+**Files:**
+- `graphics/CanvasWallpaperRenderer.kt` (`loadScaledBitmap`, `cropCenterFill`, lines 85–93, 184–241)
+- `domain/usecase/RotateWallpaperUseCase.kt` (`invoke`, lines 100–125)
+
+**Evidence & How Regression Occurred:**
+While `CanvasWallpaperRenderer.renderWallpaper` recycles `backgroundBitmap` (`lines 54-56`), two major bitmap leaks remain:
+1. `loadScaledBitmap` (`lines 89-93`) decodes `srcBitmap` via `decodeUriDownsampled` and passes it to `cropCenterFill(it, ...)`. Inside `cropCenterFill` (`lines 232-234`), `if (inputBitmap != src && ...)` only recycles the rotated intermediate copy `inputBitmap`, **never** recycling the decoded `src` bitmap (`srcBitmap`)! And if `createBitmapSafely` returns `null` at line 223, both `inputBitmap` and `src` leak.
+2. `RotateWallpaperUseCase.invoke` (`lines 117-124`) passes `renderedBitmap` to `wallpaperApplier.applyWallpaper(renderedBitmap, targetScreen)` and returns without ever calling `renderedBitmap.recycle()` in a `try { ... } finally { ... }` block.
+
+**Impact:**
+Every wallpaper rotation leaks both the decoded source bitmap and the full-screen `renderedBitmap` (~18–40 MB combined) until GC, compounding OOM pressure inside background `WorkManager` runs.
+
+**Fix:**
+Recycle `srcBitmap` inside `loadScaledBitmap` (when `input !is Bitmap`) in a `try/finally`, recycle rotated `inputBitmap` on `null` return in `cropCenterFill`, and wrap `wallpaperApplier.applyWallpaper(renderedBitmap, ...)` in `try { ... } finally { if (!renderedBitmap.isRecycled) renderedBitmap.recycle() }` in `RotateWallpaperUseCase`.
+
+---
+
+### 61. 🔄 Recurring (Regression of Issue #9): Core graphics, repository, ViewModel, worker, and UI layers remain untested or trivially tested
+
+**Files:**
+- `app/src/test/java/com/example/wallpaperapp/graphics/CanvasWallpaperRendererTest.kt` (lines 11–33)
+- `app/src/test/java/com/example/wallpaperapp/graphics/LandscapeOrientationTransformationTest.kt` (lines 7–20)
+- `app/src/test/java/com/example/wallpaperapp/data/repository/ZipLibraryBackupRepositoryTest.kt` (lines 12–67)
+- `app/src/test/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCaseTest.kt` (lines 154–162)
+
+**Evidence & How Regression Occurred:**
+Although Issue #9 was marked resolved after adding `LandscapeOrientationTransformationTest` and `TextColorSchemeTest`:
+- `CanvasWallpaperRendererTest` still only constructs `RenderConfig` and `Quote` data classes — it never invokes `CanvasWallpaperRenderer`.
+- `LandscapeOrientationTransformationTest` only asserts `.cacheKey` string constants — it never calls `transform()`.
+- `ZipLibraryBackupRepositoryTest` only tests `JsonBackupHelper` and data classes — it never tests `ZipLibraryBackupRepository.exportLibrary()` or `importLibrary()`.
+- `RotateWallpaperUseCaseTest` still allocates a fake `Bitmap` via `sun.misc.Unsafe.allocateInstance` (`lines 156-161`) and never tests `shuffleFonts`, retry/image-deletion on render failure, or `applyWallpaper == false`.
+- Zero tests exist for `DataStoreSettingsRepository`, `Room*Repository`, `FontStorageManager`, `PaletteContrastAnalyzer`, `QuoteTextCanvasDrawer`, `AndroidWallpaperApplier`, `WallpaperWorker`, `WorkManagerScheduler`, any `ViewModel`, or any Compose UI screen (`androidTest/` does not exist).
+
+**Fix:**
+Add Robolectric/instrumented tests for `CanvasWallpaperRenderer`, `QuoteTextCanvasDrawer`, `PaletteContrastAnalyzer`, `ZipLibraryBackupRepository` (ZIP round-trip, Zip Slip, corrupt entries), `DataStoreSettingsRepository`, ViewModels (using `kotlinx-coroutines-test`), and Compose UI tests (`androidTest`), and replace `sun.misc.Unsafe` in `RotateWallpaperUseCaseTest`.
+
+---
+
+### 62. `RotateWallpaperUseCase` imports concrete `ShuffleBagEngine` from the `data` layer
+
+**File:** `domain/usecase/RotateWallpaperUseCase.kt` (lines 4, 28)
+
+**Evidence:**
+```kotlin
+import com.example.wallpaperapp.data.engine.ShuffleBagEngine
+...
+private val fontShuffleEngine: ShuffleEngine<QuoteFont> = ShuffleBagEngine(),
+```
+
+**Impact:**
+Violates Clean Architecture's Dependency Inversion Rule by coupling the `domain` module directly to a `data`-layer implementation class.
+
+**Fix:**
+Remove the `ShuffleBagEngine` import and default argument from `RotateWallpaperUseCase` (it is already injected by `AppContainer.kt:86`) and pass a fake/instance explicitly in `RotateWallpaperUseCaseTest`.
+
+---
+
+### 63. ViewModels accept `android.content.Context` and instantiate `FontStorageManager` inline
+
+**Files:**
+- `ui/dashboard/DashboardViewModel.kt` (`importCustomFont`, lines 3, 9, 215–224)
+- `ui/zone/ZoneEditorViewModel.kt` (`importCustomFont`, lines 3, 8, 94–103)
+
+**Evidence:**
+Both ViewModels expose `fun importCustomFont(context: Context, uri: Uri)` and construct `FontStorageManager(context)` directly inside `viewModelScope.launch`. (`ZoneEditorViewModel.importCustomFont` is also unused dead code.)
+
+**Impact:**
+Couples ViewModels to `android.content.Context` and concrete storage classes, prevents unit-testing font import without Android context, and risks leaking an Activity context if passed instead of `applicationContext`.
+
+**Fix:**
+Extract a domain `FontRepository` / `FontStorage` interface implemented by `FontStorageManager`, bind it in `AppContainer`, inject it into `DashboardViewModel`, and pass only a URI string (`String`) from the UI.
+
+---
+
+### 68. Preview vs. Wallpaper typography parity broken by `scaledDensity` and unscaled pixel constants
+
+**Files:**
+- `graphics/CanvasWallpaperRenderer.kt` (line 78)
+- `graphics/QuoteTextCanvasDrawer.kt` (`drawQuoteOnCanvas`, lines 108–116, 141–143)
+- `ui/zone/ZoneEditorScreen.kt` (line 251)
+- `ui/color/ColorSchemePreviewScreen.kt` (line 288)
+- `ui/font/FontPreviewScreen.kt` (line 277)
+- `ui/pools/PoolsScreen.kt` (line 672)
+
+**Evidence:**
+1. `CanvasWallpaperRenderer` passes `scaledDensity = displayMetrics.scaledDensity` (which includes system `fontScale`, and `displayMetrics.scaledDensity` itself is deprecated in API 34+), whereas all four preview screens pass `scaledDensity = density.density` (ignoring `fontScale`).
+2. `QuoteTextCanvasDrawer` uses raw unscaled pixel radii for shadows and glow (`setShadowLayer(22f, 0f, 0f, ...)` and `setShadowLayer(8f, 3f, 3f, ...)`, lines 111–113) and scales `maxFontSp` by `layoutMaxHeightPx / scaledDensity`. When a preview container is smaller than `displayMetrics.widthPixels x heightPixels` (e.g., inside `Scaffold` with top padding or on landscape/tablet layouts), `minFontSp = 10.0f` is not scaled proportionally to container width/height.
+
+**Impact:**
+Users with non-1.0x system font scale or constrained preview viewports see different text sizes, wrapping, truncation/ellipsis, and glow/shadow thickness in previews than on the applied wallpaper.
+
+**Fix:**
+Derive typography sizing and shadow/glow radii proportionally from the target canvas dimensions (`containerWidthPx` / `containerHeightPx` relative to a reference design width, e.g., `boxWidthPx`-normalized scale) rather than raw `scaledDensity` and hardcoded pixel radii, and pass identical parameters across previews and `CanvasWallpaperRenderer`.
+
+---
+
+### 69. `QuoteTextCanvasDrawer` forces bold on quote body and corrupts style-preset fonts
+
+**File:** `graphics/QuoteTextCanvasDrawer.kt` (`resolveTypeface`, lines 40–86; `createStaticLayout`, lines 270–281)
+
+**Evidence:**
+1. `createStaticLayout` (`lines 276-281`) unconditionally applies `StyleSpan(Typeface.BOLD)` to `[0, mainText.length)` regardless of the user's `isBold` setting or selected font weight.
+2. In `resolveTypeface` (`lines 70-81`), when `isBold == false && isItalic == true`, `Typeface.create(baseTypeface, Typeface.ITALIC)` replaces the intrinsic bold weight of `builtin_serif_bold` or `builtin_mono_medium`.
+
+**Impact:**
+- Selecting light/regular fonts (e.g., `Sans Light`, `Sans Condensed`) with the `Bold` toggle OFF still renders the entire quote body in **Bold**, making the `Bold` toggle largely ineffective for the quote text itself.
+- Turning `Italic` ON for `Headline Serif` (`builtin_serif_bold`) silently drops its bold weight.
+
+**Fix:**
+Remove the hardcoded `StyleSpan(Typeface.BOLD)` from `createStaticLayout` so `isBold` controls bold styling cleanly, and combine intrinsic font style bits (`baseTypeface.style or styleMask`) inside `resolveTypeface`.
+
+---
+
+### 70. `QuoteTextCanvasDrawer.layoutCache` omits `shadowColorArgb` and shares mutable `TextPaint` across threads
+
+**File:** `graphics/QuoteTextCanvasDrawer.kt` (`LayoutCacheKey`, lines 23–38, 108–156, 181)
+
+**Evidence:**
+1. `LayoutCacheKey` (`lines 23-36`) omits `shadowColorArgb` (and `orientation` for square `boxWidthPx == boxHeightPx` boxes).
+2. `findOptimalTextLayout` passes `textPaint` into `StaticLayout.Builder.obtain(..., basePaint, ...)` (`line 307`), storing that `TextPaint` reference inside the cached `StaticLayout` in `layoutCache`.
+3. `optimalLayout.draw(canvas)` is called from both the Compose Main thread (during preview draws) and `Dispatchers.IO` (during `CanvasWallpaperRenderer.renderWallpaper`). Android's `StaticLayout.draw()` mutates/reads `TextPaint` state via spans.
+
+**Impact:**
+- If `textColorArgb` matches across two renders (or schemes) while `shadowColorArgb` differs, the cached `StaticLayout` draws with the stale `shadowColorArgb`.
+- Concurrent `optimalLayout.draw(canvas)` calls from UI previews and background `WorkManager` can race on the shared `TextPaint` inside a cached `StaticLayout`.
+
+**Fix:**
+Add `shadowColorArgb` (and `orientation`) to `LayoutCacheKey`, or cache only the measured font size (`Float`) / line metrics per key and construct/draw with a per-call `TextPaint` so cached entries are 100% immutable and thread-safe.
+
+---
+
+### 74. `ZipLibraryBackupRepository.importLibrary` is non-atomic and leaves partial DB writes + orphaned files on failure
+
+**File:** `data/repository/ZipLibraryBackupRepository.kt` (`importLibrary`, lines 120–223)
+
+**Evidence:**
+In `importLibrary`:
+1. When `quotes.json` is encountered (`lines 151-175`), `quoteRepository.addQuotes(newQuotes)` immediately commits quotes to Room DB mid-loop.
+2. Subsequent `images/*` entries are written directly to `context.filesDir/imported_images/` (`lines 183-195`).
+3. If `ZipInputStream` throws on a corrupt later entry, or `imageRepository.addImages(newImages)` fails at line 208, `catch (e: Exception)` returns `Result.failure(e)` without rolling back the already-inserted quotes or deleting the extracted files in `imported_images/`.
+
+**Impact:**
+Failed or corrupt backup imports partially mutate the user's quote library and leave orphaned image files permanently consuming internal storage.
+
+**Fix:**
+Stage extracted images in a temporary directory and collect parsed `newQuotes` in memory first; once the entire ZIP finishes reading cleanly, commit quotes and images inside a single `database.withTransaction { ... }` block, moving staged files to `imported_images/` only after validation succeeds and cleaning up staged files in a `catch`/`finally` on failure.
+
+---
+
+### 75. Deleting imported images leaks files in `filesDir/imported_images/`, and custom fonts lack cleanup & backup
+
+**Files:**
+- `ui/pools/PoolsViewModel.kt` (`deleteImage`, lines 141–150)
+- `data/repository/RoomImageRepository.kt` (`deleteImage`, lines 34–36)
+- `data/repository/ZipLibraryBackupRepository.kt` (lines 134, 183–192)
+- `data/local/FontStorageManager.kt` (lines 11–46)
+
+**Evidence:**
+- `ZipLibraryBackupRepository.importLibrary` copies imported images into `context.filesDir/imported_images/imported_<uuid>.<ext>` and stores `file://...` URIs in Room (`lines 183-192`).
+- `PoolsViewModel.deleteImage` and `RotateWallpaperUseCase` only call `imageRepository.deleteImage(id)` (deleting the Room row via `DELETE FROM wallpaper_images WHERE id = :id`). Neither deletes the underlying `File` in `imported_images/`.
+- Similarly, `FontStorageManager` copies imported fonts into `context.filesDir/fonts/` with no `deleteFont` / garbage-collection mechanism, and `ZipLibraryBackupRepository` does not export/import custom fonts.
+
+**Impact:**
+Every imported image deleted by the user (and every replaced custom font) remains permanently on internal storage (`filesDir`), bloating app storage indefinitely. Exporting/importing on a new device also drops custom fonts.
+
+**Fix:**
+When deleting a `WallpaperImage` whose URI scheme is `file` inside `filesDir/imported_images/`, delete the backing file after DB removal; add orphaned-file pruning for `imported_images/` and `fonts/` (plus optional custom font export/import).
+
+---
+
+### 76. `ZipLibraryBackupRepository.importLibrary` lacks size/integrity guards, intra-ZIP deduplication, and quote ID collision safety
+
+**File:** `data/repository/ZipLibraryBackupRepository.kt` (`importLibrary`, lines 140–219)
+
+**Evidence:**
+1. **Unbounded memory read (ZIP bomb OOM):** Lines 152–154 read `quotes.json` via `zipIn.copyTo(baos)` into an unbounded `ByteArrayOutputStream`.
+2. **Unvalidated image payloads:** Lines 185–195 extract any file under `images/` (including 0-byte, non-image, or corrupted payloads) and register it as a valid `WallpaperImage` without checking `BitmapFactory.Options(inJustDecodeBounds = true)` or capping bytes read.
+3. **Silent false-success on empty/unrelated ZIPs:** Importing an arbitrary ZIP with no `quotes.json` and no `images/` entries returns `Result.success(ImportSummary(0, 0, 0, 0))` instead of a failure.
+4. **Intra-ZIP duplicates & ID overwrite:** `existingKeys` (`lines 158-160`) is built once from DB and never updated as `newQuotes` are added, so duplicate quotes inside `quotes.json` are both imported. Worse, `JsonBackupHelper.parseQuotes` preserves `id` from JSON (`line 257`), and `QuoteDao.insertQuotes` uses `OnConflictStrategy.REPLACE` (`QuoteDao.kt:27`) — so an imported quote with a colliding `id` silently overwrites an existing quote in Room DB.
+
+**Fix:**
+Enforce per-entry byte limits (e.g., 5 MB for `quotes.json`, 50 MB for images), validate decoded image dimensions before registering, track `seenKeys` mutably during import, generate fresh UUIDs (or check ID collisions before insert), and fail if the ZIP contains no recognized backup entries for the requested `BackupScope`.
+
+---
+
+### 77. `JsonBackupHelper` fallback regex and `unescapeJson` corrupt quotes with special characters
+
+**File:** `data/repository/ZipLibraryBackupRepository.kt` (`JsonBackupHelper`, lines 249–309)
+
+**Evidence:**
+1. `parseQuotesFallback` (`lines 271-292`) splits on `"}"` (`jsonString.split("}")`), which breaks any quote containing `}` in its text/author, and uses `Regex("\"text\"\\s*:\\s*\"(.*?)\"")`, which truncates at the first escaped `\"` inside a quote.
+2. `unescapeJson` (`lines 302-308`) replaces `\"`, `\n`, `\r`, `\t` **before** replacing `\\`:
+   ```kotlin
+   return str.replace("\\\"", "\"")
+       .replace("\\n", "\n")
+       .replace("\\r", "\r")
+       .replace("\\t", "\t")
+       .replace("\\\\", "\\")
+   ```
+   A literal `\n` (`"\\n"` in JSON) becomes `\<newline>` instead of `\n`.
+3. `parseQuotes` (`line 257`) uses `obj.optString("id", UUID...)`. In `org.json.JSONObject`, when `"id": null` is present in JSON, `optString("id", fallback)` returns the literal string `"null"` instead of the fallback UUID.
+4. `escapeJson` (`lines 294-300`) does not escape `\b`, `\f`, or control characters (`\u0000`–`\u001F`).
+
+**Fix:**
+Use `JSONArray` / `JSONObject` (`JSONObject.quote()` or `JSONStringer`) exclusively for both serialization and parsing, check `obj.isNull("id")` before reading `"id"`, and remove the broken regex fallback so malformed `quotes.json` fails explicitly rather than silently corrupting data.
+
+---
+
+### 83. `CleanWallpaperPreviewScaffold` still overflows vertically when container height is constrained
+
+**File:** `ui/components/CleanWallpaperPreviewScaffold.kt` (`CleanWallpaperPreviewScaffold`, lines 50–57)
+
+**Evidence:**
+```kotlin
+Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(screenAspectRatio),
+        ...
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()...) { ... }
+    }
+}
+```
+`BoxWithConstraints` is placed *inside* the `Card` rather than outside it. Because `Card` uses `.fillMaxWidth().aspectRatio(screenAspectRatio)`, whenever the parent `Box` height is smaller than `maxWidth / screenAspectRatio` (e.g., `ZoneEditorScreen` inside `MainActivity`'s `Scaffold` with top status bar `innerPadding`, split-screen/multi-window, or landscape tablet orientation), `fillMaxWidth()` takes priority and pushes the bottom of the `Card` off-screen.
+
+**Impact:**
+The bottom edge of the preview card (and bottom drag handles when near `bottom = 1.0f`) can still clip vertically on devices with system status bar insets or non-portrait windows.
+
+**Fix:**
+Wrap the `Card` inside `BoxWithConstraints` and size it explicitly to fit inside `(maxWidth, maxHeight)` while preserving `screenAspectRatio` (`if (maxWidth / maxHeight > screenAspectRatio) fillMaxHeight().aspectRatio(screenAspectRatio) else fillMaxWidth().aspectRatio(screenAspectRatio)`).
+
+---
+
+### 84. Zone Editor has mid-drag snapback race, multi-touch jump, and contrast re-analysis gap
+
+**File:** `ui/zone/ZoneEditorScreen.kt` (lines 56–57, 84–86, 316–339)
+
+**Evidence:**
+1. **Mid-drag snapback race (`lines 56-57, 338`):** `var localRect by remember(savedRect) { mutableStateOf(savedRect) }`. When drag 1 ends, `viewModel.updateRect(...)` writes asynchronously to DataStore. If the user starts drag 2 before DataStore emits drag 1's rect back through `savedRect`, `remember(savedRect)` resets `localRect` to drag 1's coordinates mid-gesture.
+2. **Multi-touch pointer jump (`lines 317-334`):** `val pointerChange = event.changes.firstOrNull { it.id == pointerId } ?: event.changes.firstOrNull()`. If finger 1 lifts while finger 2 is pressed, the fallback `event.changes.firstOrNull()` switches tracking to finger 2 and injects `finger2.position - finger2.previousPosition` into `accumulatedDxNorm`/`DyNorm`.
+3. **Redundant disk write on tap (`line 338`):** `finally` unconditionally calls `viewModel.updateRect(currentLocalRectState.value)` even when the user tapped without dragging (`accumulatedDxNorm == 0f && accumulatedDyNorm == 0f`).
+4. **Stale initial contrast (`line 84`):** `LaunchedEffect(imageUri, activeColorScheme, isDragging)` omits `savedRect` from its keys, so if DataStore delivers the persisted `savedRect` after initial composition (from `NormalizedRect.CENTER` default), contrast analysis does not re-run for the loaded zone.
+
+**Fix:**
+Sync `localRect` from `savedRect` only when `!isDragging` (via `LaunchedEffect(savedRect) { if (!isDragging) localRect = savedRect }`), ignore secondary pointers once `pointerId` lifts (`break` when `!pointerChange.pressed`), only call `viewModel.updateRect` when `localRect != initialRectOnDown`, and include `savedRect` (guarded by `!isDragging`) in the contrast `LaunchedEffect`.
+
+---
+
+### 85. `ZoneEditorViewModel` samples never update reactively, and custom fonts cannot be re-selected once switched
+
+**Files:**
+- `ui/zone/ZoneEditorViewModel.kt` (`loadSamples`, lines 56–74)
+- `ui/dashboard/DashboardScreen.kt` (lines 294–308)
+- `ui/font/FontPreviewScreen.kt` (lines 145–175)
+
+**Evidence:**
+1. `ZoneEditorViewModel.loadSamples()` calls one-shot `quoteRepository.getAllQuotes()` and `imageRepository.getAllImages()` in `init` instead of observing `observeAllQuotes()` / `observeAllImages()`. Adding or deleting quotes/images in `PoolsScreen` never updates Zone Editor, Font Preview, or Color Scheme Preview until app restart.
+2. `DashboardScreen`'s font dropdown (`lines 298-306`) and `FontPreviewScreen`'s chip row (`lines 159-165`) only iterate `QuoteFont.BUILTIN_FONTS`. Once a user imports a custom font and later selects any built-in font, the imported font cannot be selected again without re-importing (creating duplicate files in `filesDir/fonts/`).
+3. `FontPreviewScreen` has no Close/Cancel button (`Icons.Default.Close`) unlike `ColorSchemePreviewScreen` and `PoolItemFullScreenPreview`, and neither `DashboardScreen` nor `FontPreviewScreen` surfaces an error message when `importCustomFont` returns `null`.
+
+**Fix:**
+Convert `sampleQuote` and `sampleImageUri` in `ZoneEditorViewModel` to reactive `combine`/`map` flows backed by `observeAllQuotes()`/`observeAllImages()`, list saved custom fonts in the font selectors, add a Close icon button to `FontPreviewScreen`, and emit an error snackbar on failed font imports.
+
+---
+
+### 89. Release `signingConfigs` silently falls back to the debug keystore
+
+**File:** `app/build.gradle.kts` (`signingConfigs`, lines 22–40)
+
+**Evidence:**
+```kotlin
+if (keystorePath != null && file(keystorePath).exists()) {
+    ...
+} else {
+    val debugKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
+    if (debugKeystore.exists()) {
+        storeFile = debugKeystore
+        storePassword = "android"
+        ...
+    }
+}
+```
+
+**Impact:**
+Running `./gradlew assembleRelease` or `bundleRelease` in an environment where `KEYSTORE_FILE` is missing or mis-pathed silently produces a debug-signed release artifact instead of failing fast, creating a release security and Play Store upload hazard.
+
+**Fix:**
+Remove the debug-keystore fallback from `signingConfigs.release` (fail explicitly or leave `signingConfig` null for release when release credentials are absent).
+
+---
+
+### 90. Gradle 8.13 wrapper and missing JVM toolchain break builds on installed JDK 25 / JDK 27
+
+**Files:**
+- `gradle/wrapper/gradle-wrapper.properties` (line 3)
+- `gradle.properties` (lines 7–8)
+- `app/build.gradle.kts` (lines 53–59)
+
+**Evidence:**
+Running `./gradlew testDebugUnitTest --console=plain` fails immediately with `27.0.1.1` on system OpenJDK 27 (`/usr/lib/jvm/java-27-openjdk`) and with `25.0.3` on Android Studio JBR 25 (`/home/apor/.local/share/JetBrains/Toolbox/apps/android-studio/jbr`), because Gradle 8.13 only supports up to Java 23/24. Meanwhile `gradle.properties` includes a comment `# Enabled parallel sync for Gradle 9.4+` despite using Gradle 8.13, and `app/build.gradle.kts` defines no Gradle Java Toolchain (`jvmToolchain(17)`).
+
+**Impact:**
+Builds and unit tests cannot execute out of the box on either of the two JDKs present in the project environment.
+
+**Fix:**
+Configure `kotlin { jvmToolchain(17) }` (with Foojay toolchain resolver in `settings.gradle.kts`) or upgrade the Gradle wrapper to a version supporting modern JDKs alongside compatible AGP/Kotlin versions.
+
+---
+
+## 🟡 Medium
+
+### 55. 🔄 Recurring (Regression of Issue #28): `strings.xml` is completely unwired; all UI strings remain hardcoded
+
+**Files:**
+- `app/src/main/res/values/strings.xml` (lines 1–45)
+- `app/src/main/AndroidManifest.xml` (line 17: `android:label="WallpaperApp"`)
+- All UI files (`MainActivity.kt`, `DashboardScreen.kt`, `PoolsScreen.kt`, `ZoneEditorScreen.kt`, `ColorSchemePreviewScreen.kt`, `FontPreviewScreen.kt`, `SettingsScreen.kt`)
+
+**Evidence & How Regression Occurred:**
+Issue #28 was marked resolved when `app/src/main/res/values/strings.xml` was created, but a repository-wide search confirms `stringResource(` and `R.string.` appear **0 times** in `app/src/main/`. Every screen, dialog, snackbar message (including ViewModel messages), and `AndroidManifest.xml:17` still hardcodes English literals, and newer features (`SettingsScreen`, Backup dialogs, Edit Quote dialog) don't even have entries in `strings.xml`.
+
+**Fix:**
+Add all missing strings (including `SettingsScreen` and ViewModel messages via resource IDs) to `strings.xml` and replace every hardcoded literal with `stringResource(R.string.*)` / `@string/app_name`.
+
+---
+
+### 56. 🔄 Recurring (Regression of Issues #33 & #38): All 6 screen composables still use `collectAsState()`
+
+**Files:**
+- `ui/dashboard/DashboardScreen.kt` (lines 72–79)
+- `ui/pools/PoolsScreen.kt` (lines 102–112)
+- `ui/settings/SettingsScreen.kt` (lines 57–63)
+- `ui/zone/ZoneEditorScreen.kt` (lines 56–67)
+- `ui/color/ColorSchemePreviewScreen.kt` (lines 74–87)
+- `ui/font/FontPreviewScreen.kt` (lines 65–78)
+
+**Evidence & How Regression Occurred:**
+`MainActivity.kt:93` was migrated to `collectAsStateWithLifecycle()`, so Issues #33 and #38 were marked resolved, but all 6 screen composables (including the newly created `SettingsScreen.kt`) still call `collectAsState()`.
+
+**Impact:**
+Flow collectors in UI screens stay active while the app is backgrounded (`ON_STOP`), keeping upstream `WhileSubscribed(5000)` flows active unnecessarily.
+
+**Fix:**
+Replace all `collectAsState()` calls across all 6 screen composables with `collectAsStateWithLifecycle()`.
+
+---
+
+### 58. 🔄 Recurring (Regression of Issue #37): 11 `.idea/` files remain tracked in Git
+
+**Files:**
+- `.gitignore` (line 7)
+- Tracked files via `git ls-files .idea`: `.idea/.gitignore`, `.idea/AndroidProjectSystem.xml`, `.idea/caches/deviceStreaming.xml`, `.idea/compiler.xml`, `.idea/deploymentTargetSelector.xml`, `.idea/gradle.xml`, `.idea/inspectionProfiles/Project_Default.xml`, `.idea/migrations.xml`, `.idea/misc.xml`, `.idea/runConfigurations.xml`, `.idea/vcs.xml`
+
+**Evidence & How Regression Occurred:**
+`.idea/` was added to `.gitignore`, but the already-committed `.idea/` files were never untracked from the Git index. Currently `git status -s` reports modified `.idea/caches/deviceStreaming.xml` and `.idea/deploymentTargetSelector.xml`.
+
+**Fix:**
+Run `git rm -r --cached .idea` and commit the index cleanup so `.gitignore` takes effect.
+
+---
+
+### 59. 🔄 Recurring (Regression of Issue #45): Room schema export is still disabled (`exportSchema = false`)
+
+**Files:**
+- `data/local/db/WallpaperDatabase.kt` (line 11)
+- `app/build.gradle.kts`
+
+**Evidence & How Regression Occurred:**
+Issue #45 was marked resolved, yet `WallpaperDatabase.kt:11` explicitly specifies `exportSchema = false`, and `app/build.gradle.kts` defines neither `ksp { arg("room.schemaLocation", ...) }` nor `room { schemaDirectory(...) }`.
+
+**Impact:**
+Room schema snapshots are never generated, preventing compile-time schema verification and automated `MigrationTestHelper` validation for `MIGRATION_1_2` and future migrations.
+
+**Fix:**
+Set `exportSchema = true` in `WallpaperDatabase` and configure `ksp { arg("room.schemaLocation", "$projectDir/schemas") }` in `app/build.gradle.kts`.
+
+---
+
+### 64. `AppContainer` eager singletons, concrete types, and 30-method `SettingsRepository` God interface
+
+**Files:**
+- `di/AppContainer.kt` (lines 61–93)
+- `domain/repository/SettingsRepository.kt` (lines 12–57)
+
+**Evidence:**
+1. `AppContainer.kt:61-63` instantiates `quoteShuffleEngine`, `imageShuffleEngine`, and `fontShuffleEngine` eagerly on container creation while all other dependencies use `by lazy`.
+2. `contrastAnalyzer`, `wallpaperRenderer`, `wallpaperApplier`, and `rotateWallpaperUseCase` (`lines 65-88`) are exposed as concrete implementation types rather than their domain interfaces.
+3. `SettingsRepository` has grown to 30 methods covering 5 unrelated concerns (target screen, crop zone, schedule config, 3 shuffle queues, theme, typography/colors).
+
+**Fix:**
+Make shuffle engines `by lazy`, type container properties by their domain interfaces, and split `SettingsRepository` into focused interfaces (`ScheduleSettingsRepository`, `RenderSettingsRepository`, `ShuffleQueueRepository`, `ThemeRepository`).
+
+---
+
+### 65. `RotateWallpaperUseCase` and `ZipLibraryBackupRepository` swallow `CancellationException`
+
+**Files:**
+- `domain/usecase/RotateWallpaperUseCase.kt` (lines 125–127)
+- `data/repository/ZipLibraryBackupRepository.kt` (lines 114–117, 219–222)
+
+**Evidence:**
+Both `suspend` functions wrap their entire `withContext` body in `try { ... } catch (e: Exception) { Result.failure(e) }`.
+
+**Impact:**
+In Kotlin coroutines, catching `Exception` catches `CancellationException`, suppressing structured concurrency cancellation and causing `WallpaperWorker` to see cancellation as a non-`IllegalStateException` failure and schedule `Result.retry()`.
+
+**Fix:**
+Add `catch (e: CancellationException) { throw e }` before `catch (e: Exception)` in both classes.
+
+---
+
+### 71. `CanvasWallpaperRenderer.decodeUriDownsampled` computes `inSampleSize` before rotation
+
+**File:** `graphics/CanvasWallpaperRenderer.kt` (`decodeUriDownsampled`, lines 115, 172–182)
+
+**Evidence:**
+`calculateInSampleSize(options.outWidth, options.outHeight, targetWidth, targetHeight)` compares raw landscape/unrotated sensor dimensions against portrait `(targetWidth, targetHeight)` before `getExifRotation` and `LandscapeHandlingMode` 90° rotation. For a `4000x3000` landscape photo on a `1080x2400` screen, `halfH = 1500 < 2400`, so `sampleSize` stays `1` (decoding a full 48 MB bitmap) even though post-rotation height is `4000` (`halfW = 2000`, or after 90° rotation `3000x4000` where `2000 >= 1080` and `1500 < 2400`).
+
+**Fix:**
+Consider rotated dimensions (accounting for EXIF orientation and `LandscapeHandlingMode` CW/CCW rotation) and use `maxOf`/`minOf` aspect-aware sizing when computing `inSampleSize`.
+
+---
+
+### 72. `LandscapeOrientationTransformation` ignores target orientation, and `PoolsScreen` mislabels portrait photos
+
+**Files:**
+- `graphics/LandscapeOrientationTransformation.kt` (`transform`, lines 15–34)
+- `ui/pools/PoolsScreen.kt` (`PoolsScreen`, lines 347–361)
+
+**Evidence:**
+1. `LandscapeOrientationTransformation.transform` rotates whenever `input.width > input.height`, without checking if the target `size` (or display) is portrait — unlike `CanvasWallpaperRenderer.cropCenterFill` (`line 190`: `if (isTargetPortrait && isSourceLandscape)`).
+2. `PoolsScreen.kt:347-361` renders `"Landscape • +90°"` / `"Landscape • -90°"` / `"Landscape • Cropped"` over **every** image card in the grid, even portrait images.
+
+**Fix:**
+Check target aspect (`size`) in `LandscapeOrientationTransformation` (or match `CanvasWallpaperRenderer`'s portrait condition), and only show the landscape badge when an image's actual dimensions are landscape.
+
+---
+
+### 78. `ZipLibraryBackupRepository.exportLibrary` leaks `inputStream` on `putNextEntry` failure and mislabels Photo Picker extensions
+
+**File:** `data/repository/ZipLibraryBackupRepository.kt` (`exportLibrary`, lines 75–103)
+
+**Evidence:**
+1. `context.contentResolver.openInputStream(imageUri)` is opened on line 76, then `zipOut.putNextEntry(imageEntry)` runs on line 95 **before** `inputStream.use { ... }` on line 97. If `putNextEntry` throws `IOException`, `inputStream` is never closed.
+2. Lines 87–91 infer file extension via `image.uri.contains(".png")` / `".webp"` fallback `"jpg"`. Photo Picker URIs (`content://media/picker/.../1000012345`) contain no file extension, mislabeling PNG and WebP files as `.jpg`.
+
+**Fix:**
+Wrap `inputStream.use { ... }` around `putNextEntry` and `copyTo`, and resolve the real MIME type via `context.contentResolver.getType(imageUri)` (`MimeTypeMap.getSingleton().getExtensionFromMimeType(...)`).
+
+---
+
+### 79. `RotateWallpaperUseCase` persists font shuffle queue prematurely, ignores custom fonts, and reads settings non-atomically
+
+**Files:**
+- `domain/usecase/RotateWallpaperUseCase.kt` (lines 44–66, 119–120)
+- `data/repository/DataStoreSettingsRepository.kt` (lines 289–296)
+
+**Evidence:**
+1. `settingsRepository.setFontShuffleQueue(updatedFontQueue)` is written at line 59 *before* image rendering or `applyWallpaper` succeeds (whereas quote and image queues are only persisted after `applied == true`).
+2. Line 56 passes `QuoteFont.BUILTIN_FONTS` to `fontShuffleEngine.selectNext`, ignoring user-imported custom fonts in `filesDir/fonts/`.
+3. Lines 44–53 make 9 separate sequential `.first()` reads against DataStore instead of reading one atomic `Preferences` snapshot.
+4. `DataStoreSettingsRepository` serializes queues with `joinToString(",")` / `split(",")`, which breaks if any ID (such as a custom font path) ever contains a comma.
+
+**Fix:**
+Persist `updatedFontQueue` only after `applied == true`, include saved custom fonts in font shuffling, expose a single `observeRenderConfig()` flow from `SettingsRepository`, and serialize queues as JSON arrays.
+
+---
+
+### 80. `FontStorageManager` accepts unsupported `WOFF`/`WOFF2` fonts and loses custom font display names
+
+**Files:**
+- `data/local/FontStorageManager.kt` (`saveCustomFont`, `isValidFontHeader`, lines 13–69)
+- `domain/model/QuoteFont.kt` (`findById`, lines 54–61)
+
+**Evidence:**
+1. `isValidFontHeader` (`lines 59-64`) explicitly permits `wOFF` and `wOF2` web font containers and saves them with a `.ttf` extension (`line 16`). Android's `Typeface.createFromFile(destFile)` (`line 27`) does not decode WOFF/WOFF2 and does not return `null` on unsupported formats — it silently returns `Typeface.DEFAULT`, causing `FontStorageManager` to accept unreadable fonts that silently render as system sans-serif.
+2. `QuoteFont.findById` strips `custom_` and hardcodes `"Custom Font"` as the name instead of preserving the imported file's display name.
+
+**Fix:**
+Restrict `isValidFontHeader` to `TTF`/`OTF`/`TTC` formats (and preserve `.ttf`/`.otf` extensions), compare the loaded `Typeface` against `Typeface.DEFAULT` / `Typeface.SANS_SERIF` or parse the SFNT `name` table to verify valid decoding and extract the real font name.
+
+---
+
+### 86. `MainActivity` loses navigation state on configuration changes and grows an unbounded tab back stack
+
+**File:** `MainActivity.kt` (`MainAppScreen`, lines 120–194)
+
+**Evidence:**
+1. `selectedScreenIndex`, `backStack`, `showSettingsScreen`, `showFontPreviewScreen`, and `showColorSchemePreviewScreen` (`lines 120-124`) use `remember` instead of `rememberSaveable`, resetting the user back to Dashboard on screen rotation or activity recreation.
+2. Every tab click appends `index` to `backStack` (`lines 186-188`) without popping or deduplicating, so switching tabs repeatedly creates an arbitrarily deep back stack.
+3. `val screens = listOf(...)` (`line 138`) is reallocated on every recomposition.
+
+**Fix:**
+Migrate to Jetpack Navigation Compose (`NavHost`) or persist screen route/stack with `rememberSaveable`, deduplicate tab history, and `remember` the `screens` list.
+
+---
+
+### 87. UI layout overflow in Zone Editor, hardcoded colors, and `DashboardViewModel` schedule state race
+
+**Files:**
+- `ui/zone/ZoneEditorScreen.kt` (lines 136–166, 185, 258–259)
+- `ui/pools/PoolsScreen.kt` (lines 296, 634)
+- `ui/color/ColorSchemePreviewScreen.kt` (line 244)
+- `ui/font/FontPreviewScreen.kt` (line 233)
+- `ui/dashboard/DashboardViewModel.kt` (lines 155–171)
+- `ui/dashboard/DashboardScreen.kt` (lines 222–229, 460)
+
+**Evidence:**
+1. `ZoneEditorScreen.kt:136-166` places 4 `FilterChip`s (`"Horizontal"`, `"Vert Up"`, `"Vert Down"`, `"Long Text"`) in a non-scrollable `Row`, causing label wrapping/clipping on narrow screens.
+2. `PoolsScreen.kt:296` (`Color(0xFFFF9800)`) and preview backgrounds/overlays use hardcoded hex colors instead of `MaterialTheme.colorScheme` tokens.
+3. `DashboardViewModel.setScheduleEnabled` and `setScheduleInterval` read `scheduleState.value` (`SharingStarted.WhileSubscribed(5000)`), which can be stale if DataStore hasn't emitted yet or both are called rapidly.
+4. `DashboardScreen.kt:460` tells the user *"Notification and storage permissions were denied"* even though only `POST_NOTIFICATIONS` was requested, and enables the schedule (`line 228`) regardless of permission denial.
+
+**Fix:**
+Add `horizontalScroll(rememberScrollState())` to `ZoneEditorScreen`'s top chip row, use `MaterialTheme.colorScheme` tokens, read latest `ScheduleConfig` atomically inside `settingsRepository` / `DataStore.edit` before scheduling, and align the permission dialog copy with the actual requested permission.
+
+---
+
+### 91. `AndroidManifest.xml` declares unnecessary `READ_MEDIA_IMAGES` and legacy icon/theme resources
+
+**File:** `app/src/main/AndroidManifest.xml` (lines 5–6, 16, 19)
+
+**Evidence:**
+1. Lines 5–6 declare `READ_EXTERNAL_STORAGE` (`maxSdkVersion="32"`) and `READ_MEDIA_IMAGES`, even though the app exclusively uses Android Photo Picker (`ActivityResultContracts.PickVisualMedia`) and SAF (`OpenDocument`/`CreateDocument`) and never requests `READ_MEDIA_IMAGES` at runtime.
+2. Line 16 uses `@android:drawable/ic_menu_gallery` instead of adaptive `mipmap/ic_launcher` icons, and line 19 uses legacy `@android:style/Theme.Material.NoActionBar`.
+
+**Impact:**
+Declaring `READ_MEDIA_IMAGES` without a core gallery-manager justification triggers Google Play Store Photo/Video Permissions policy rejections, and the stock menu icon looks broken on modern Android launchers.
+
+**Fix:**
+Remove `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` if Photo Picker + SAF cover all flows, add proper adaptive `ic_launcher` mipmaps, and switch to a Material 3 / DayNight NoActionBar theme.
+
+---
+
+### 92. Outdated dependencies, missing UI test/tooling setup, and legacy `kotlinOptions` DSL
+
+**Files:**
+- `gradle/libs.versions.toml` (lines 2–16)
+- `app/build.gradle.kts` (lines 57–59, 68–91)
+
+**Evidence:**
+- `libs.versions.toml` still pins older releases (`kotlin = "2.0.21"`, `composeBom = "2024.11.00"`, `room = "2.6.1"`, `coil = "2.7.0"`).
+- `app/build.gradle.kts` includes `androidx-compose-ui-tooling-preview` in `implementation` without `debugImplementation("androidx.compose.ui:ui-tooling")` or `ui-test-manifest`, and declares zero `androidTestImplementation` dependencies despite configuring `testInstrumentationRunner`.
+- `kotlinOptions { jvmTarget = "17" }` uses the deprecated AGP DSL.
+
+**Fix:**
+Add `debugImplementation(ui-tooling)` + `androidTestImplementation` Compose UI test dependencies, upgrade `libs.versions.toml` dependencies consistently, and migrate `kotlinOptions` to `kotlin { compilerOptions { ... } }`.
+
+---
+
+## 🔵 Low
+
+### 81. Backup XML rules only include `sharedpref`, ignoring Room, DataStore, and internal files
+
+**Files:**
+- `app/src/main/res/xml/backup_rules.xml` (lines 1–4)
+- `app/src/main/res/xml/data_extraction_rules.xml` (lines 1–9)
+
+**Evidence:**
+Both XML files only contain `<include domain="sharedpref" path="." />`, while the app uses Room (`database`), DataStore (`file`), `imported_images/`, and `fonts/` — and does not use `SharedPreferences` at all.
+
+**Fix:**
+Explicitly include/exclude `database` (`wallpaper_db`), `file` (`datastore/wallpaper_settings.preferences_pb`, `imported_images/`, `fonts/`), or disable Android Auto Backup (`allowBackup="false"`) in favor of the built-in ZIP backup/restore if `content://` Photo Picker URIs cannot survive device transfer.
+
+---
+
+### 88. Dead code, typo extension, and unreset peek state on gesture cancellation
+
+**Files:**
+- `ui/zone/CropBoxGeometry.kt` (entire file, lines 1–88)
+- `ui/zone/ZoneEditorViewModel.kt` (`importCustomFont`, lines 94–103)
+- `ui/font/FontPreviewScreen.kt` (`isNullInEmpty`, line 285)
+- `ui/components/CleanWallpaperPreviewScaffold.kt` (lines 68–81)
+
+**Evidence:**
+1. `CropBoxGeometry.kt` is unused in production (superseded by `CropBoxDragEngine.kt`) and only referenced by `CropBoxGeometryTest.kt`.
+2. `ZoneEditorViewModel.importCustomFont` is never called anywhere.
+3. `FontPreviewScreen.kt:285` defines `private fun String?.isNullInEmpty()` duplicating Kotlin stdlib `isNullOrEmpty()`.
+4. `CleanWallpaperPreviewScaffold.kt:68-81` sets `internalIsCleanMode = true` during hold-to-peek without a `try { ... } finally { internalIsCleanMode = false; onCleanModeChange?.invoke(false) }`, leaving clean mode stuck if the pointer coroutine cancels mid-peek.
+
+**Fix:**
+Remove dead `CropBoxGeometry.kt` (and `CropBoxGeometryTest.kt`), remove unused `ZoneEditorViewModel.importCustomFont`, replace `isNullInEmpty()` with stdlib `isNullOrEmpty()`, and wrap the hold-to-peek loop in `try/finally`.

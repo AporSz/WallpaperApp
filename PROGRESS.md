@@ -682,3 +682,16 @@
   - Verified zero recompositions, zero per-frame bitmap decodes, zero binary search layout calculations during translations.
   - Executed full unit test suite: **SUCCESS** (32/32 unit tests passed).
   - Built Debug APK: **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
+
+
+---
+
+## Independent Codebase Audit (2026-11-29)
+
+### Audit Summary
+- **Scope:** Full read-only architectural, concurrency, memory, persistence/ZIP backup, UI/Compose, WorkManager, test coverage, and build configuration audit across all source, resource, test, and Gradle files (`HEAD` at `d03b172`).
+- **Regression Verification:** Re-verified all 52 previously resolved issues (`#1`–`#52`) in [`ISSUES.md`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/ISSUES.md) against current source code; identified **9 recurring/partial regressions** (`#53`–`#61`, cross-referenced under `#7`, `#9`, `#24`, `#25`, `#28`, `#33`, `#34`, `#37`, `#38`, `#45`).
+- **New Findings Logged (`#53`–`#92`):** Logged **40** actionable issues (**4 Critical**, **19 High**, **15 Medium**, **2 Low**) in [`ISSUES.md`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/ISSUES.md), covering preview OOM/contrast mismatches, premature image deletion on transient render errors, dropped `SettingsScreen` backup snackbars, non-atomic ZIP import/JSON parser bugs, Zone Editor gesture/state races, bitmap leaks, and Gradle/JDK compatibility.
+- **Verification Notes:**
+  - `./gradlew testDebugUnitTest --console=plain` failed on both installed OpenJDK 27 (`27.0.1.1`) and Android Studio JBR 25 (`25.0.3`) due to Gradle 8.13 JVM compatibility (logged as Issue `#90`).
+  - No `.kt`, `.xml`, or Gradle files were modified (audit-only scope).
