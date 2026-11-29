@@ -512,9 +512,9 @@ fun PoolItemFullScreenPreview(
         )
     }
 
-    LaunchedEffect(activeImageUri, rect, textColorScheme) {
+    LaunchedEffect(activeImageUri, rect, textColorScheme, landscapeMode) {
         withContext(Dispatchers.IO) {
-            val computed = ContrastPreviewLoader.loadContrast(context, activeImageUri, rect, textColorScheme)
+            val computed = ContrastPreviewLoader.loadContrast(context, activeImageUri, rect, textColorScheme, landscapeMode)
             withContext(Dispatchers.Main) {
                 contrastResult = computed
             }

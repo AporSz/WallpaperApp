@@ -543,6 +543,8 @@ Extract a shared `BitmapLoader` / `ContrastPreviewLoader` helper that decodes bo
 
 ### 67. Preview screens analyze contrast on unrotated/uncropped bitmaps and omit landscape transformation
 
+> **Status:** ✅ Resolved — Updated `ContrastPreviewLoader` and all 4 preview screens to apply EXIF orientation, `LandscapeHandlingMode` rotation, and center-crop to screen aspect ratio before contrast analysis, and passed `LandscapeOrientationTransformation(landscapeMode)` to Coil's `AsyncImage` across all previews.
+
 **Files:**
 - `ui/zone/ZoneEditorScreen.kt` (lines 84–118, 174–180)
 - `ui/color/ColorSchemePreviewScreen.kt` (lines 100–132, 233–239)

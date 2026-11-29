@@ -67,6 +67,9 @@ class DashboardViewModel(
     val textGlowEnabledState: StateFlow<Boolean> = settingsRepository.observeTextGlowEnabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val landscapeHandlingModeState: StateFlow<com.example.wallpaperapp.domain.model.LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.wallpaperapp.domain.model.LandscapeHandlingMode.ROTATE_90_CW)
+
     private val _applyState = MutableStateFlow<ApplyState>(ApplyState.Idle)
     val applyState: StateFlow<ApplyState> = _applyState.asStateFlow()
 

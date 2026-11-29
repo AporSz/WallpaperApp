@@ -489,3 +489,18 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (34/34 unit tests passed).
+
+---
+
+## Fix Issue #67: Preview Screens Analyze Contrast on Unrotated/Uncropped Bitmaps & Omit Landscape Transformation
+
+### Implementation Summary
+- **Parity Alignment in Contrast Loader ([`ContrastPreviewLoader.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/ContrastPreviewLoader.kt)):**
+  - Updated `ContrastPreviewLoader` to apply EXIF rotation, `LandscapeHandlingMode` rotation (`ROTATE_90_CW` / `ROTATE_90_CCW` / `CROP`), and center-crop to target screen aspect ratio before running `PaletteContrastAnalyzer`.
+- **Coil Parity Across All Previews ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt), [`ColorSchemePreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/color/ColorSchemePreviewScreen.kt), [`FontPreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/font/FontPreviewScreen.kt)):**
+  - Passed `ImageRequest.Builder(context).transformations(LandscapeOrientationTransformation(landscapeMode))` into Coil's `AsyncImage` across all preview screens.
+- **ViewModel Reactive Mode State:**
+  - Exposed `landscapeHandlingModeState` in `ZoneEditorViewModel` and `DashboardViewModel`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (34/34 unit tests passed).

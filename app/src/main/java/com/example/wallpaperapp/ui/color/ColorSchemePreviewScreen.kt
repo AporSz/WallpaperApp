@@ -46,10 +46,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.wallpaperapp.domain.engine.ContrastResult
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextColorScheme
 import com.example.wallpaperapp.graphics.ContrastPreviewLoader
+import com.example.wallpaperapp.graphics.LandscapeOrientationTransformation
 import com.example.wallpaperapp.graphics.QuoteTextCanvasDrawer
 import com.example.wallpaperapp.ui.components.CleanWallpaperPreviewScaffold
 import com.example.wallpaperapp.ui.dashboard.DashboardViewModel
@@ -71,6 +73,7 @@ fun ColorSchemePreviewScreen(
 
     val currentSavedScheme by dashboardViewModel.textColorSchemeState.collectAsState()
     val currentSavedGlow by dashboardViewModel.textGlowEnabledState.collectAsState()
+    val landscapeMode by zoneEditorViewModel.landscapeHandlingModeState.collectAsState()
 
     var previewScheme by remember(currentSavedScheme) { mutableStateOf(currentSavedScheme) }
     var previewTextGlow by remember(currentSavedGlow) { mutableStateOf(currentSavedGlow) }
@@ -95,9 +98,9 @@ fun ColorSchemePreviewScreen(
     }
 
     // Recalculate dynamic text color and drop shadow on IO thread safely using downsampled ContrastPreviewLoader
-    LaunchedEffect(imageUriString, rect, previewScheme) {
+    LaunchedEffect(imageUriString, rect, previewScheme, landscapeMode) {
         withContext(Dispatchers.IO) {
-            val computed = ContrastPreviewLoader.loadContrast(context, imageUriString, rect, previewScheme)
+            val computed = ContrastPreviewLoader.loadContrast(context, imageUriString, rect, previewScheme, landscapeMode)
             withContext(Dispatchers.Main) {
                 contrastResult = computed
             }
@@ -202,10 +205,18 @@ fun ColorSchemePreviewScreen(
         val containerHeightPx = this.constraints.maxHeight.toFloat()
         val density = LocalDensity.current
 
-        // Background Image
+        // Background Image with LandscapeOrientationTransformation parity
         if (!imageUriString.isNullOrEmpty()) {
+            val imageRequest = remember(context, imageUriString, landscapeMode) {
+                ImageRequest.Builder(context)
+                    .data(imageUriString)
+                    .transformations(LandscapeOrientationTransformation(landscapeMode))
+                    .crossfade(true)
+                    .build()
+            }
+
             AsyncImage(
-                model = imageUriString,
+                model = imageRequest,
                 contentDescription = "Color Preview Background",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

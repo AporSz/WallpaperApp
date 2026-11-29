@@ -3,9 +3,12 @@ package com.example.wallpaperapp.graphics
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import com.example.wallpaperapp.domain.engine.ContrastResult
+import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
 import com.example.wallpaperapp.domain.model.NormalizedRect
 import com.example.wallpaperapp.domain.model.TextColorScheme
 
@@ -26,7 +29,12 @@ object ContrastPreviewLoader {
         return sampleSize
     }
 
-    fun loadSampledBitmap(context: Context, uriString: String?, maxDimensionPx: Int = 720): Bitmap? {
+    fun loadSampledBitmap(
+        context: Context,
+        uriString: String?,
+        mode: LandscapeHandlingMode = LandscapeHandlingMode.ROTATE_90_CW,
+        maxDimensionPx: Int = 720
+    ): Bitmap? {
         if (uriString.isNullOrEmpty()) return null
         return try {
             val uri = Uri.parse(uriString)
@@ -52,7 +60,7 @@ object ContrastPreviewLoader {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
 
-            try {
+            val decodedBitmap = try {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     BitmapFactory.decodeStream(stream, null, decodeOptions)
                 }
@@ -65,10 +73,104 @@ object ContrastPreviewLoader {
                 context.contentResolver.openInputStream(uri)?.use { stream ->
                     BitmapFactory.decodeStream(stream, null, fallbackOptions)
                 }
+            } ?: return null
+
+            // Step 4: Apply EXIF Rotation
+            val exifRotation = getExifRotation(context, uri)
+            val exifRotated = if (exifRotation != 0f) {
+                rotateBitmap(decodedBitmap, exifRotation)
+            } else {
+                decodedBitmap
             }
+
+            // Step 5: Apply LandscapeHandlingMode rotation if target is portrait and bitmap is landscape
+            val displayMetrics = context.resources.displayMetrics
+            val isTargetPortrait = displayMetrics.heightPixels > displayMetrics.widthPixels
+            val isSourceLandscape = exifRotated.width > exifRotated.height
+
+            val modeRotated = if (isTargetPortrait && isSourceLandscape) {
+                val rotationDegrees = when (mode) {
+                    LandscapeHandlingMode.ROTATE_90_CW -> 90f
+                    LandscapeHandlingMode.ROTATE_90_CCW -> -90f
+                    LandscapeHandlingMode.CROP -> 0f
+                }
+                if (rotationDegrees != 0f) {
+                    rotateBitmap(exifRotated, rotationDegrees)
+                } else {
+                    exifRotated
+                }
+            } else {
+                exifRotated
+            }
+
+            // Step 6: Center-crop bitmap to screen aspect ratio
+            cropCenterToAspect(modeRotated, displayMetrics.widthPixels.toFloat() / displayMetrics.heightPixels.toFloat().coerceAtLeast(1f))
         } catch (e: Exception) {
             Log.e("ContrastPreviewLoader", "Error loading preview bitmap for contrast analysis", e)
             null
+        }
+    }
+
+    private fun getExifRotation(context: Context, uri: Uri): Float {
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        } catch (e: Exception) {
+            0f
+        }
+    }
+
+    private fun rotateBitmap(src: Bitmap, degrees: Float): Bitmap {
+        return try {
+            val matrix = Matrix().apply { postRotate(degrees) }
+            val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+            if (rotated != src && !src.isRecycled) {
+                src.recycle()
+            }
+            rotated
+        } catch (oom: OutOfMemoryError) {
+            Log.e("ContrastPreviewLoader", "OOM rotating bitmap", oom)
+            src
+        }
+    }
+
+    private fun cropCenterToAspect(src: Bitmap, targetAspect: Float): Bitmap {
+        val srcAspect = src.width.toFloat() / src.height.toFloat().coerceAtLeast(1f)
+        return try {
+            if (kotlin.math.abs(srcAspect - targetAspect) < 0.01f) {
+                return src
+            }
+
+            val cropWidth: Int
+            val cropHeight: Int
+
+            if (srcAspect > targetAspect) {
+                // Source is wider -> crop sides
+                cropHeight = src.height
+                cropWidth = (cropHeight * targetAspect).toInt().coerceIn(1, src.width)
+            } else {
+                // Source is taller -> crop top/bottom
+                cropWidth = src.width
+                cropHeight = (cropWidth / targetAspect).toInt().coerceIn(1, src.height)
+            }
+
+            val startX = (src.width - cropWidth) / 2
+            val startY = (src.height - cropHeight) / 2
+
+            val cropped = Bitmap.createBitmap(src, startX, startY, cropWidth, cropHeight)
+            if (cropped != src && !src.isRecycled) {
+                src.recycle()
+            }
+            cropped
+        } catch (e: Exception) {
+            src
         }
     }
 
@@ -77,9 +179,10 @@ object ContrastPreviewLoader {
         imageUriString: String?,
         rect: NormalizedRect,
         colorScheme: TextColorScheme,
+        landscapeMode: LandscapeHandlingMode = LandscapeHandlingMode.ROTATE_90_CW,
         analyzer: PaletteContrastAnalyzer = PaletteContrastAnalyzer()
     ): ContrastResult {
-        val bitmap = loadSampledBitmap(context, imageUriString) ?: return DEFAULT_CONTRAST
+        val bitmap = loadSampledBitmap(context, imageUriString, landscapeMode) ?: return DEFAULT_CONTRAST
         return try {
             analyzer.analyzeContrast(bitmap, rect, colorScheme)
         } catch (e: Exception) {

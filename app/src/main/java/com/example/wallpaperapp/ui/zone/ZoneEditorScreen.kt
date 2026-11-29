@@ -1,6 +1,5 @@
 package com.example.wallpaperapp.ui.zone
 
-import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -35,10 +34,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.wallpaperapp.domain.engine.ContrastResult
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextOrientation
 import com.example.wallpaperapp.graphics.ContrastPreviewLoader
+import com.example.wallpaperapp.graphics.LandscapeOrientationTransformation
 import com.example.wallpaperapp.graphics.QuoteTextCanvasDrawer
 import com.example.wallpaperapp.ui.components.CleanWallpaperPreviewScaffold
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,7 @@ fun ZoneEditorScreen(
     val isItalic by viewModel.isItalicState.collectAsState()
     val activeColorScheme by viewModel.textColorSchemeState.collectAsState()
     val textGlowEnabled by viewModel.textGlowEnabledState.collectAsState()
+    val landscapeMode by viewModel.landscapeHandlingModeState.collectAsState()
 
     val sampleQuote by viewModel.sampleQuote.collectAsState()
     val imageUri by viewModel.sampleImageUri.collectAsState()
@@ -80,11 +82,11 @@ fun ZoneEditorScreen(
     }
 
     // Run contrast analysis ONLY on load and when drag finishes (isDragging == false)
-    LaunchedEffect(imageUri, activeColorScheme, isDragging) {
+    LaunchedEffect(imageUri, activeColorScheme, landscapeMode, isDragging) {
         if (!isDragging) {
             val rectToAnalyze = localRect
             withContext(Dispatchers.IO) {
-                val computed = ContrastPreviewLoader.loadContrast(context, imageUri, rectToAnalyze, activeColorScheme)
+                val computed = ContrastPreviewLoader.loadContrast(context, imageUri, rectToAnalyze, activeColorScheme, landscapeMode)
                 withContext(Dispatchers.Main) {
                     contrastResult = computed
                 }
@@ -144,10 +146,18 @@ fun ZoneEditorScreen(
         val currentLocalRectState = rememberUpdatedState(localRect)
         val currentIsDraggingState = rememberUpdatedState(isDragging)
 
-        // 1. Background Image
+        // 1. Background Image with LandscapeOrientationTransformation parity
         if (!imageUri.isNullOrEmpty()) {
+            val imageRequest = remember(context, imageUri, landscapeMode) {
+                ImageRequest.Builder(context)
+                    .data(imageUri)
+                    .transformations(LandscapeOrientationTransformation(landscapeMode))
+                    .crossfade(true)
+                    .build()
+            }
+
             AsyncImage(
-                model = imageUri,
+                model = imageRequest,
                 contentDescription = "Sample Background",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

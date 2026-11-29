@@ -47,6 +47,9 @@ class ZoneEditorViewModel(
     val textGlowEnabledState: StateFlow<Boolean> = settingsRepository.observeTextGlowEnabled()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val landscapeHandlingModeState: StateFlow<com.example.wallpaperapp.domain.model.LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.wallpaperapp.domain.model.LandscapeHandlingMode.ROTATE_90_CW)
+
     private val _sampleQuote = MutableStateFlow<Quote?>(null)
     val sampleQuote: StateFlow<Quote?> = _sampleQuote.asStateFlow()
 
