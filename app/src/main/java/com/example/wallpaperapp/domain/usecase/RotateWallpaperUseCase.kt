@@ -3,6 +3,7 @@ package com.example.wallpaperapp.domain.usecase
 import android.graphics.Bitmap
 import com.example.wallpaperapp.data.engine.ShuffleBagEngine
 import com.example.wallpaperapp.domain.applier.WallpaperApplier
+import com.example.wallpaperapp.domain.engine.RenderResult
 import com.example.wallpaperapp.domain.engine.ShuffleEngine
 import com.example.wallpaperapp.domain.engine.WallpaperRenderer
 import com.example.wallpaperapp.domain.model.Quote
@@ -85,7 +86,6 @@ class RotateWallpaperUseCase(
                     ?: break
 
                 val (candidateImage, nextImageQueue) = imageResult
-                updatedImageQueue = nextImageQueue
 
                 val renderConfig = RenderConfig(
                     targetRect = rect,
@@ -97,15 +97,27 @@ class RotateWallpaperUseCase(
                     textColorScheme = textColorScheme,
                     textGlowEnabled = textGlowEnabled
                 )
-                renderedBitmap = wallpaperRenderer.renderWallpaper(candidateImage.uri, selectedQuote, renderConfig)
 
-                if (renderedBitmap == null) {
-                    // Unreadable or revoked URI! Prune from candidate images list and delete invalid entry from repository
-                    candidateImages.removeAll { it.id == candidateImage.id }
-                    try {
-                        imageRepository.deleteImage(candidateImage.id)
-                    } catch (e: Exception) {
-                        // Ignore
+                when (val renderResult = wallpaperRenderer.renderWallpaper(candidateImage.uri, selectedQuote, renderConfig)) {
+                    is RenderResult.Success -> {
+                        renderedBitmap = renderResult.value
+                        updatedImageQueue = nextImageQueue
+                    }
+                    is RenderResult.PermanentUriError -> {
+                        // Unreadable or revoked URI! Prune from candidate images list and delete invalid entry from repository
+                        candidateImages.removeAll { it.id == candidateImage.id }
+                        // Also strip deleted image ID from updatedImageQueue so queue stays clean
+                        updatedImageQueue = nextImageQueue.filterNot { it == candidateImage.id }
+                        try {
+                            imageRepository.deleteImage(candidateImage.id)
+                        } catch (_: Exception) {
+                            // Ignore
+                        }
+                    }
+                    is RenderResult.TransientError -> {
+                        // Temporary OOM or transient I/O issue! Do NOT delete image from DB!
+                        // Remove candidate for this rotation run only so we try the next available image
+                        candidateImages.removeAll { it.id == candidateImage.id }
                     }
                 }
             }

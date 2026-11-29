@@ -567,6 +567,8 @@ Share a single domain/graphics preview-preparation pipeline that applies EXIF ro
 
 ### 73. `RotateWallpaperUseCase` permanently deletes images on transient render failures
 
+> **Status:** ✅ Resolved — Updated `WallpaperRenderer` to return sealed `RenderResult<B>` (`Success`, `PermanentUriError`, `TransientError`). `RotateWallpaperUseCase` deletes images from Room DB and cleans shuffle queues ONLY on `PermanentUriError` (security/file not found), preserving user photos on transient OOM / I/O errors.
+
 **File:** `domain/usecase/RotateWallpaperUseCase.kt` (`invoke`, lines 100–111)
 
 **Evidence:**

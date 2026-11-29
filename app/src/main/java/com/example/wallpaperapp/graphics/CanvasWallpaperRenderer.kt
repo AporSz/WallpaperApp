@@ -11,105 +11,153 @@ import android.net.Uri
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.example.wallpaperapp.domain.engine.ContrastAnalyzer
+import com.example.wallpaperapp.domain.engine.RenderResult
 import com.example.wallpaperapp.domain.engine.WallpaperRenderer
 import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.RenderConfig
+import java.io.FileNotFoundException
 
 class CanvasWallpaperRenderer(
     private val context: Context,
     private val contrastAnalyzer: ContrastAnalyzer<Bitmap> = PaletteContrastAnalyzer()
 ) : WallpaperRenderer<Any, Bitmap> {
 
+    private sealed interface InternalLoadResult {
+        data class Success(val bitmap: Bitmap) : InternalLoadResult
+        data object PermanentError : InternalLoadResult
+        data class TransientError(val cause: Throwable?) : InternalLoadResult
+    }
+
     override suspend fun renderWallpaper(
         imageInput: Any,
         quote: Quote,
         config: RenderConfig
-    ): Bitmap? {
+    ): RenderResult<Bitmap> {
         val displayMetrics = context.resources.displayMetrics
         val targetWidth = displayMetrics.widthPixels.coerceAtLeast(720)
         val targetHeight = displayMetrics.heightPixels.coerceAtLeast(1280)
 
-        // 1. Load and downsample background image respecting LandscapeHandlingMode
-        val backgroundBitmap = loadScaledBitmap(imageInput, targetWidth, targetHeight, config.landscapeHandlingMode)
-            ?: run {
-                Log.e("CanvasWallpaperRenderer", "Failed to load background bitmap for input: $imageInput")
-                return null
+        return try {
+            // 1. Load and downsample background image respecting LandscapeHandlingMode
+            val backgroundBitmap = when (val loadResult = loadScaledBitmap(imageInput, targetWidth, targetHeight, config.landscapeHandlingMode)) {
+                is InternalLoadResult.Success -> loadResult.bitmap
+                is InternalLoadResult.PermanentError -> return RenderResult.PermanentUriError
+                is InternalLoadResult.TransientError -> return RenderResult.TransientError(loadResult.cause)
             }
 
-        // 2. Analyze contrast of background in the unrotated cropped bounding box respecting TextColorScheme
-        val contrastResult = contrastAnalyzer.analyzeContrast(backgroundBitmap, config.targetRect, config.textColorScheme)
+            // 2. Analyze contrast of background in the unrotated cropped bounding box respecting TextColorScheme
+            val contrastResult = contrastAnalyzer.analyzeContrast(backgroundBitmap, config.targetRect, config.textColorScheme)
 
-        // 3. Prepare mutable composite bitmap & canvas with memory safety checks & OOM fallback
-        val preferredConfig = if (isLowMemory()) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
-        val compositeBitmap = createBitmapSafely(targetWidth, targetHeight, preferredConfig) ?: run {
-            if (!backgroundBitmap.isRecycled) backgroundBitmap.recycle()
-            return null
+            // 3. Prepare mutable composite bitmap & canvas with memory safety checks & OOM fallback
+            val preferredConfig = if (isLowMemory()) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+            val compositeBitmap = createBitmapSafely(targetWidth, targetHeight, preferredConfig) ?: run {
+                if (!backgroundBitmap.isRecycled) backgroundBitmap.recycle()
+                return RenderResult.TransientError(OutOfMemoryError("Failed to allocate composite bitmap"))
+            }
+
+            val canvas = Canvas(compositeBitmap)
+            canvas.drawBitmap(backgroundBitmap, 0f, 0f, null)
+
+            // Recycle background bitmap immediately after drawing onto composite canvas to free 18MB+ memory
+            if (backgroundBitmap != compositeBitmap && !backgroundBitmap.isRecycled) {
+                backgroundBitmap.recycle()
+            }
+
+            // 4. Calculate bounding box in pixels
+            val leftPx = config.targetRect.left * targetWidth
+            val topPx = config.targetRect.top * targetHeight
+            val rightPx = config.targetRect.right * targetWidth
+            val bottomPx = config.targetRect.bottom * targetHeight
+
+            // 5. Render quote text onto Canvas using single source of truth drawer engine
+            QuoteTextCanvasDrawer.drawQuoteOnCanvas(
+                canvas = canvas,
+                quote = quote,
+                leftPx = leftPx,
+                topPx = topPx,
+                rightPx = rightPx,
+                bottomPx = bottomPx,
+                orientation = config.textOrientation,
+                fontId = config.fontId,
+                isBold = config.isBold,
+                isItalic = config.isItalic,
+                textColorArgb = contrastResult.textColorArgb,
+                shadowColorArgb = contrastResult.shadowColorArgb,
+                scaledDensity = displayMetrics.scaledDensity,
+                textGlowEnabled = config.textGlowEnabled
+            )
+
+            RenderResult.Success(compositeBitmap)
+        } catch (oom: OutOfMemoryError) {
+            Log.e("CanvasWallpaperRenderer", "OOM during renderWallpaper", oom)
+            RenderResult.TransientError(oom)
+        } catch (se: SecurityException) {
+            Log.e("CanvasWallpaperRenderer", "SecurityException during renderWallpaper", se)
+            RenderResult.PermanentUriError
+        } catch (fnf: FileNotFoundException) {
+            Log.e("CanvasWallpaperRenderer", "FileNotFoundException during renderWallpaper", fnf)
+            RenderResult.PermanentUriError
+        } catch (e: Exception) {
+            Log.e("CanvasWallpaperRenderer", "Unexpected error during renderWallpaper", e)
+            if (e.cause is SecurityException || e.cause is FileNotFoundException) {
+                RenderResult.PermanentUriError
+            } else {
+                RenderResult.TransientError(e)
+            }
         }
-
-        val canvas = Canvas(compositeBitmap)
-        canvas.drawBitmap(backgroundBitmap, 0f, 0f, null)
-
-        // Recycle background bitmap immediately after drawing onto composite canvas to free 18MB+ memory
-        if (backgroundBitmap != compositeBitmap && !backgroundBitmap.isRecycled) {
-            backgroundBitmap.recycle()
-        }
-
-        // 4. Calculate bounding box in pixels
-        val leftPx = config.targetRect.left * targetWidth
-        val topPx = config.targetRect.top * targetHeight
-        val rightPx = config.targetRect.right * targetWidth
-        val bottomPx = config.targetRect.bottom * targetHeight
-
-        // 5. Render quote text onto Canvas using single source of truth drawer engine
-        QuoteTextCanvasDrawer.drawQuoteOnCanvas(
-            canvas = canvas,
-            quote = quote,
-            leftPx = leftPx,
-            topPx = topPx,
-            rightPx = rightPx,
-            bottomPx = bottomPx,
-            orientation = config.textOrientation,
-            fontId = config.fontId,
-            isBold = config.isBold,
-            isItalic = config.isItalic,
-            textColorArgb = contrastResult.textColorArgb,
-            shadowColorArgb = contrastResult.shadowColorArgb,
-            scaledDensity = displayMetrics.scaledDensity,
-            textGlowEnabled = config.textGlowEnabled
-        )
-
-        return compositeBitmap
     }
 
-    private fun loadScaledBitmap(input: Any, targetWidth: Int, targetHeight: Int, mode: LandscapeHandlingMode): Bitmap? {
+    private fun loadScaledBitmap(input: Any, targetWidth: Int, targetHeight: Int, mode: LandscapeHandlingMode): InternalLoadResult {
         return try {
-            val srcBitmap: Bitmap? = when (input) {
-                is Bitmap -> input
-                is Uri -> decodeUriDownsampled(input, targetWidth, targetHeight)
-                is String -> decodeUriDownsampled(Uri.parse(input), targetWidth, targetHeight)
-                else -> null
+            when (input) {
+                is Bitmap -> InternalLoadResult.Success(cropCenterFill(input, targetWidth, targetHeight, mode) ?: return InternalLoadResult.TransientError(null))
+                is Uri -> {
+                    when (val decodeResult = decodeUriDownsampled(input, targetWidth, targetHeight)) {
+                        is InternalLoadResult.Success -> {
+                            val cropped = cropCenterFill(decodeResult.bitmap, targetWidth, targetHeight, mode)
+                            if (cropped != null) InternalLoadResult.Success(cropped) else InternalLoadResult.TransientError(null)
+                        }
+                        else -> decodeResult
+                    }
+                }
+                is String -> {
+                    val uri = Uri.parse(input)
+                    when (val decodeResult = decodeUriDownsampled(uri, targetWidth, targetHeight)) {
+                        is InternalLoadResult.Success -> {
+                            val cropped = cropCenterFill(decodeResult.bitmap, targetWidth, targetHeight, mode)
+                            if (cropped != null) InternalLoadResult.Success(cropped) else InternalLoadResult.TransientError(null)
+                        }
+                        else -> decodeResult
+                    }
+                }
+                else -> InternalLoadResult.PermanentError
             }
-            srcBitmap?.let { cropCenterFill(it, targetWidth, targetHeight, mode) }
+        } catch (se: SecurityException) {
+            InternalLoadResult.PermanentError
+        } catch (fnf: FileNotFoundException) {
+            InternalLoadResult.PermanentError
+        } catch (oom: OutOfMemoryError) {
+            InternalLoadResult.TransientError(oom)
         } catch (e: Exception) {
             Log.e("CanvasWallpaperRenderer", "Error loading scaled bitmap", e)
-            null
-        } catch (oom: OutOfMemoryError) {
-            Log.e("CanvasWallpaperRenderer", "OOM loading scaled bitmap", oom)
-            null
+            InternalLoadResult.TransientError(e)
         }
     }
 
-    private fun decodeUriDownsampled(uri: Uri, targetWidth: Int, targetHeight: Int): Bitmap? {
+    private fun decodeUriDownsampled(uri: Uri, targetWidth: Int, targetHeight: Int): InternalLoadResult {
         return try {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            val boundsStream = context.contentResolver.openInputStream(uri)
+                ?: return InternalLoadResult.PermanentError
+
+            boundsStream.use { stream ->
                 BitmapFactory.decodeStream(stream, null, options)
             }
 
             if (options.outWidth <= 0 || options.outHeight <= 0) {
                 Log.e("CanvasWallpaperRenderer", "Failed to decode bounds for URI: $uri")
-                return null
+                return InternalLoadResult.PermanentError
             }
 
             val sampleSize = calculateInSampleSize(options.outWidth, options.outHeight, targetWidth, targetHeight)
@@ -120,22 +168,29 @@ class CanvasWallpaperRenderer(
                 inMutable = true
             }
 
-            val decodedBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val decodedStream = context.contentResolver.openInputStream(uri)
+                ?: return InternalLoadResult.PermanentError
+
+            val decodedBitmap = decodedStream.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
-            } ?: return null
+            } ?: return InternalLoadResult.PermanentError
 
             val rotationDegrees = getExifRotation(uri)
-            if (rotationDegrees != 0f) {
+            val finalBitmap = if (rotationDegrees != 0f) {
                 rotateBitmap(decodedBitmap, rotationDegrees)
             } else {
                 decodedBitmap
             }
+            InternalLoadResult.Success(finalBitmap)
+        } catch (se: SecurityException) {
+            InternalLoadResult.PermanentError
+        } catch (fnf: FileNotFoundException) {
+            InternalLoadResult.PermanentError
+        } catch (oom: OutOfMemoryError) {
+            InternalLoadResult.TransientError(oom)
         } catch (e: Exception) {
             Log.e("CanvasWallpaperRenderer", "Error decoding URI: $uri", e)
-            null
-        } catch (oom: OutOfMemoryError) {
-            Log.e("CanvasWallpaperRenderer", "OOM decoding URI: $uri", oom)
-            null
+            InternalLoadResult.TransientError(e)
         }
     }
 

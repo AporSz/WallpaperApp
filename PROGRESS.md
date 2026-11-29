@@ -197,7 +197,7 @@
   - Updated `buildFormattedSpannable(quote)` and `createStaticLayout(...)` to check `quote.showQuotationMarks`.
   - When `quote.showQuotationMarks == true`: wraps quote text in quotation marks (`“...”`).
   - When `quote.showQuotationMarks == false`: renders clean quote text without quotation marks, while preserving normal author formatting.
-  - Ensures background `WorkManager` wallpaper rendering and all full-screen / live previews respect each quote's individual `showQuotationMarks` preference.
+  - Ensures background `WorkManager` rendering and all full-screen / live previews respect each quote's individual `showQuotationMarks` preference.
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (23/23 unit tests passed).
@@ -504,3 +504,21 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (34/34 unit tests passed).
+
+---
+
+## Fix Issue #73: Prevent Permanent Image Deletion on Transient Wallpaper Render Failures
+
+### Implementation Summary
+- **Created Sealed `RenderResult` ([`RenderResult.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/engine/RenderResult.kt)):**
+  - Updated `WallpaperRenderer<I, B>` to return `RenderResult<B>` (`Success(bitmap)`, `PermanentUriError`, `TransientError(cause)`).
+- **Distinguished Error Types in `CanvasWallpaperRenderer` ([`CanvasWallpaperRenderer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/CanvasWallpaperRenderer.kt)):**
+  - Returns `PermanentUriError` exclusively on `SecurityException`, `FileNotFoundException`, or invalid/corrupt image bounds.
+  - Returns `TransientError` on `OutOfMemoryError` or transient I/O exceptions.
+- **Protected Images in `RotateWallpaperUseCase` ([`RotateWallpaperUseCase.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCase.kt)):**
+  - `RotateWallpaperUseCase` now deletes images from Room DB and cleans shuffle queues **only on `PermanentUriError`**, preserving user images in the database when transient memory/OOM errors occur.
+- **Unit Testing ([`RotateWallpaperUseCaseTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCaseTest.kt)):**
+  - Added unit tests verifying permanent image deletion on `PermanentUriError` and image retention on `TransientError`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (36/36 unit tests passed).

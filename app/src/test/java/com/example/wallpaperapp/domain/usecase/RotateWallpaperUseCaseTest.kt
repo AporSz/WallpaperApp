@@ -3,6 +3,7 @@ package com.example.wallpaperapp.domain.usecase
 import android.graphics.Bitmap
 import com.example.wallpaperapp.data.engine.ShuffleBagEngine
 import com.example.wallpaperapp.domain.applier.WallpaperApplier
+import com.example.wallpaperapp.domain.engine.RenderResult
 import com.example.wallpaperapp.domain.engine.WallpaperRenderer
 import com.example.wallpaperapp.domain.model.AppThemeMode
 import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
@@ -161,12 +162,14 @@ class RotateWallpaperUseCaseTest {
             allocateInstance.invoke(unsafe, Bitmap::class.java) as Bitmap
         }
 
+        var resultToReturn: RenderResult<Bitmap> = RenderResult.Success(dummyBitmap)
+
         override suspend fun renderWallpaper(
             imageInput: Any,
             quote: Quote,
             config: RenderConfig
-        ): Bitmap {
-            return dummyBitmap
+        ): RenderResult<Bitmap> {
+            return resultToReturn
         }
     }
 
@@ -228,5 +231,29 @@ class RotateWallpaperUseCaseTest {
         assertEquals(WallpaperTarget.BOTH, applier.appliedTarget)
         assertEquals(listOf("q1"), settingsRepository.quoteQueue)
         assertEquals(listOf("img1"), settingsRepository.imageQueue)
+    }
+
+    @Test
+    fun `invoke deletes image from repository on PermanentUriError`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+
+        renderer.resultToReturn = RenderResult.PermanentUriError
+
+        val result = useCase()
+        assertTrue(result.isFailure)
+        assertTrue(imageRepository.images.isEmpty()) // Permanently deleted from repository!
+    }
+
+    @Test
+    fun `invoke does NOT delete image from repository on TransientError`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+
+        renderer.resultToReturn = RenderResult.TransientError(OutOfMemoryError("Transient OOM"))
+
+        val result = useCase()
+        assertTrue(result.isFailure)
+        assertEquals(1, imageRepository.images.size) // Preserved in repository!
     }
 }
