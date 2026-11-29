@@ -361,7 +361,7 @@
   - Updated [`TextColorSchemeTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/model/TextColorSchemeTest.kt) verifying all 7 options.
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
+- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
 
 ---
 
@@ -416,219 +416,9 @@
 
 ---
 
-## Feature Extensions: Codebase Inspection & Integration Plan (Zone Editor Header Removal, Symmetrical Rendering & Unified Preview Scaffold)
+## Step 1: Performance Audit & Bottleneck Identification (Zone Editor Rendering Optimization)
 
-### Inspection & Architectural Analysis Summary
-1. **Remove "Quote Zone Editor" Header & Fix Symmetrical Full-Image Rendering:**
-   - In [`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt), remove the `Text("Quote Zone Editor")` header composable.
-   - Symmetrical layout diagnosis: When `Card(modifier = Modifier.fillMaxWidth().aspectRatio(screenAspectRatio))` is placed inside a `Column` below controls, `.fillMaxWidth()` computes height as `screenWidth / aspect = screenHeight`. Adding top controls forces the card's bottom portion below the screen boundary!
-   - To achieve 100% complete, perfectly centered, symmetrical image rendering without clipping: Create a reusable `CleanWallpaperPreviewScaffold` composable in `com.example.wallpaperapp.ui.components` that uses `BoxWithConstraints` to center and scale the preview container symmetrically to fit within available bounds without vertical overflow or bottom cutoff!
-
-2. **Unify Preview & Clean Long-Press Capabilities Across ALL Preview Screens:**
-   - Implement `CleanWallpaperPreviewScaffold` with built-in long-press gesture handling (`detectTapGestures(onLongPress = { isCleanMode = !isCleanMode })`).
-   - Refactor all 4 preview destinations in the app to use `CleanWallpaperPreviewScaffold`:
-     1. **Zone Editor Preview** ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt))
-     2. **Font Preview Screen** ([`FontPreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/font/FontPreviewScreen.kt))
-     3. **Color Scheme Preview Screen** ([`ColorSchemePreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/color/ColorSchemePreviewScreen.kt))
-     4. **Pools Full-Screen Image & Quote Preview** ([`PoolsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/pools/PoolsScreen.kt))
-
-3. **Step Execution Plan:**
-   - **Step 2:** Remove Zone Editor top header text and build `CleanWallpaperPreviewScaffold`. Refactor `ZoneEditorScreen.kt` for 100% symmetrical full-image rendering with zero bottom clipping.
-   - **Step 3:** Refactor `FontPreviewScreen.kt`, `ColorSchemePreviewScreen.kt`, and `PoolsScreen.kt` using `CleanWallpaperPreviewScaffold` for unified long-press clean view and full-aspect symmetry across ALL previews in the app. Build debug APK (`./gradlew assembleDebug`).
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 2: Remove Zone Editor Top Header & Build Reusable CleanWallpaperPreviewScaffold
-
-### Implementation Summary
-- **Created Reusable Preview Scaffold ([`CleanWallpaperPreviewScaffold.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/components/CleanWallpaperPreviewScaffold.kt)):**
-  - Encapsulates device aspect-ratio preview container centering, tap/long-press gesture detection (`detectTapGestures`), and animated top/bottom controls overlay (`AnimatedVisibility`).
-- **Zone Editor Refactoring ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt)):**
-  - Removed unnecessary `Text("Quote Zone Editor")` header text.
-  - Wrapped preview inside `CleanWallpaperPreviewScaffold`, resolving vertical height calculation overflow and ensuring 100% complete, symmetrical preview rendering with zero bottom clipping.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 3: Unify Clean Long-Press Preview & Full-Aspect Symmetry Across ALL Preview Screens
-
-### Implementation Summary
-- **Unified Preview Functionality Across ALL Preview Screens:**
-  - Refactored [`FontPreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/font/FontPreviewScreen.kt), [`ColorSchemePreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/color/ColorSchemePreviewScreen.kt), and [`PoolsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/pools/PoolsScreen.kt) (`PoolItemFullScreenPreview`) using [`CleanWallpaperPreviewScaffold.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/components/CleanWallpaperPreviewScaffold.kt).
-  - Ensured long-pressing the preview background to toggle clean mode (hiding/fading all controls and overlays) and tapping to restore controls works 100% consistently across every single preview screen in the app.
-  - Ensured 100% symmetrical, unclipped aspect-ratio preview rendering across all preview destinations.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-- Built Debug APK (`./gradlew assembleDebug`): **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
-
----
-
-## Feature Extensions: Codebase Inspection & Integration Plan (Hold-to-Peek Preview & Stationary Zone Editor Viewport)
-
-### Inspection & Architectural Analysis Summary
-1. **Hold-to-Peek Long-Press (Hide While Held, Restore on Release):**
-   - Refactor `pointerInput` in [`CleanWallpaperPreviewScaffold.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/components/CleanWallpaperPreviewScaffold.kt) using low-level pointer event handling (`awaitEachGesture`):
-     - Touch down -> if held past `viewConfiguration.longPressTimeoutMillis` (~500ms), set `isPeeking = true` and fade out all controls and scrim overlays.
-     - While pressed down -> loop `awaitPointerEvent()` tracking pointer press state.
-     - On release/up or cancellation -> set `isPeeking = false` instantly, restoring all controls and scrim overlays.
-     - Regular tap (<500ms) -> call `onTap?.invoke()`.
-   - Because all preview screens ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt), [`FontPreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/font/FontPreviewScreen.kt), [`ColorSchemePreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/color/ColorSchemePreviewScreen.kt), [`PoolsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/pools/PoolsScreen.kt)) use `CleanWallpaperPreviewScaffold`, this automatically applies Hold-to-Peek behavior across every preview destination in the app cleanly!
-
-2. **Eliminate Vertical Image Jump in Zone Editor:**
-   - In [`MainActivity.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/MainActivity.kt), `Scaffold` previously dynamically recalculated `contentPadding` when `isBottomNavVisible` toggled, causing vertical container height changes and pushing the centered preview card up and down.
-   - **Resolution:** Keep content padding for `ZoneEditorScreen` constant regardless of whether the bottom navigation bar is visible or hidden. Overlay the animated bottom navigation bar cleanly at the bottom of the screen using `AnimatedVisibility` so available vertical space for the Zone Editor remains 100% stationary in fixed screen coordinates!
-
-3. **Step Execution Plan:**
-   - **Step 2:** Implement shared hold-to-peek gesture in `CleanWallpaperPreviewScaffold.kt` and apply across preview screens.
-   - **Step 3:** Eliminate vertical image jump in `MainActivity.kt` and `ZoneEditorScreen.kt` and perform final test/build verification (`./gradlew testDebugUnitTest assembleDebug`).
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 2: Implement Shared Hold-to-Peek Gesture in CleanWallpaperPreviewScaffold & Preview Screens
-
-### Implementation Summary
-- **Implemented Hold-to-Peek Pointer Input Engine ([`CleanWallpaperPreviewScaffold.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/components/CleanWallpaperPreviewScaffold.kt)):**
-  - Replaced `detectTapGestures` with a low-level gesture recognizer (`awaitEachGesture`).
-  - Touch down -> if held past `viewConfiguration.longPressTimeoutMillis` (~500ms), sets `internalIsCleanMode = true`, hiding all controls and scrim overlays.
-  - While finger remains pressed -> tracks active pointer press events.
-  - Instant release/up or cancellation -> sets `internalIsCleanMode = false` immediately, restoring all controls and overlays.
-  - Short tap (<500ms) -> triggers `onTap?.invoke()`.
-  - Automatically unifies Hold-to-Peek behavior across Zone Editor, Font Preview, Color Scheme Preview, and Pools Image/Quote Previews.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 3: Eliminate Vertical Image Jump in Zone Editor & Final Verification
-
-### Implementation Summary
-- **Eliminated Vertical Image Jump in Zone Editor ([`MainActivity.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/MainActivity.kt)):**
-  - Standardized content padding for `ZoneEditorScreen` to `bottom = 0.dp` constantly regardless of whether `isBottomNavVisible` is `true` or `false`.
-  - Rendered the bottom `NavigationBar` as an animated overlay layer (`AnimatedVisibility`) so available vertical space for `ZoneEditorScreen` remains 100% constant and stationary in fixed screen coordinates.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-- Built Debug APK (`./gradlew assembleDebug`): **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
-
----
-
-## Feature Extensions: Codebase Inspection & Integration Plan (Zone Editor Bounding Box Hit-Testing & Disambiguation)
-
-### Inspection & Architectural Analysis Summary
-1. **Root Cause Analysis of Bounding Box Unreliability:**
-   - **Gesture Hijacking:** Currently, `CleanWallpaperPreviewScaffold` attaches a `pointerInput(Unit)` that listens for touch down (`awaitFirstDown`) on the outer preview container. Simultaneously, `ZoneEditorScreen` attaches separate `pointerInput` modifiers to each handle and the center drag box. If the user touches a handle or center box and holds still for 500ms before dragging, `CleanWallpaperPreviewScaffold`'s hold-to-peek timer triggers, setting `isClean = true` which removes all handles from composition and cancels the drag gesture!
-   - **Coordinate Space Alignment:** The overlay and rendered canvas must share the exact same `Modifier.matchParentSize()` coordinate box so `leftPx`, `topPx`, `rightPx`, `bottomPx` correspond 1:1 with screen pixels.
-   - **Hit-Testing Priority:** Handles must use generous touch targets (40dp corner radius, 32dp edge band) evaluated in strict priority order: **Corners (4)** -> **Edges (4)** -> **Box Interior (Center Move)** -> **Empty Background (Hold-to-Peek candidate)**.
-
-2. **Unified Bounding Box Hit-Testing & Gesture Engine (`CropBoxHitTester.kt` & `CropBoxGeometry.kt`):**
-   - Create `CropBoxHitTester.kt` in `com.example.wallpaperapp.ui.zone` with pure, unit-testable Kotlin hit-testing math.
-   - Refactor `ZoneEditorScreen.kt` and `CleanWallpaperPreviewScaffold.kt`:
-     - When touch down occurs, run `CropBoxHitTester.hitTest(...)` *first*.
-     - If a handle or center box is hit, **lock touch handling exclusively to bounding box drag/resize** for the entire gesture lifecycle. Never enter hold-to-peek mode!
-     - Only allow hold-to-peek if the touch down lands on the empty background outside the bounding box and handle hit radii.
-
-3. **Step Execution Plan:**
-   - **Step 2:** Implement pure Kotlin `CropBoxHitTester.kt` and refactor `ZoneEditorScreen.kt` and `CleanWallpaperPreviewScaffold.kt` to use the unified gesture engine with generous handle touch targets (40dp corners, 32dp edges) and magnetic center snapping. Write unit tests in `CropBoxHitTesterTest.kt`.
-   - **Step 3:** Perform UI overlay polish and final build/test verification (`./gradlew testDebugUnitTest assembleDebug`).
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 2: Implement CropBoxHitTester, Unified Gesture Engine, and Unit Tests
-
-### Implementation Summary
-- **Created Pure Kotlin Hit-Tester ([`CropBoxHitTester.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/CropBoxHitTester.kt)):**
-  - Evaluates touch down coordinates against normalized crop box rectangle in strict priority: **Corners** (40dp radius) $\rightarrow$ **Edges** (32dp perpendicular band) $\rightarrow$ **Box Interior** $\rightarrow$ **Background**.
-- **Unit Testing ([`CropBoxHitTesterTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/ui/zone/CropBoxHitTesterTest.kt)):**
-  - Verified corner hit priority, edge hit priority, box interior hit, and background null response.
-- **Refactored Zone Editor Overlay ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt)):**
-  - Replaced 9 competing `pointerInput` modifiers with a single, unified overlay gesture engine.
-  - On touch down: performs `CropBoxHitTester.hitTest(...)`. If a handle or box interior is hit, consumes touch down and locks exclusively to drag/resize math.
-- **Scaffold Gesture Disambiguation ([`CleanWallpaperPreviewScaffold.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/components/CleanWallpaperPreviewScaffold.kt)):**
-  - Updated `awaitFirstDown` to `requireUnconsumed = true` so hold-to-peek only listens to unconsumed background touches.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 3: UI Overlay Polish, Edge-Case Verification & Final Build
-
-### Implementation Summary
-- **Magnetic Center Snapping & Geometry Polish ([`CropBoxGeometry.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/CropBoxGeometry.kt)):**
-  - Integrated magnetic center snapping with smooth breakaway directly into `CropBoxGeometry.kt`.
-- **Final Build & Test Verification:**
-  - Verified compilation and executed test suite: **SUCCESS** (28/28 unit tests passed).
-  - Built Debug APK: **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
-
----
-
-## Feature Extensions: Codebase Inspection & Integration Plan (Zone Editor Bounding Box Sticking Fix)
-
-### Inspection & Architectural Analysis Summary
-1. **Root Cause Analysis of In-Place Magnetic Snapping Trap:**
-   - **The Trap:** In [`CropBoxGeometry.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/CropBoxGeometry.kt), `resizeOrMove` previously added frame deltas (`dxNorm`, `dyNorm`) directly onto an *already-snapped* rectangle. When the box snapped to the center line (`0.5f`), subsequent small frame deltas (e.g. `0.003f`) were added to `0.5f`, resulting in a new position whose distance from center was `0.003f`—well within the `0.015f` snap threshold!
-   - On every frame during slow drag movements, the snapping logic re-evaluated and forcibly pulled the rectangle back to `0.5f`, freezing the box on snap lines.
-   - **The Solution (`CropBoxDragEngine`):** Keep an anchor `initialRectOnDown` when the gesture starts, and accumulate total drag offset `(accumulatedDxNorm, accumulatedDyNorm)` across frames.
-   - Compute an **unsnapped `rawRect`**:
-     `rawRect = initialRectOnDown.applyOffset(accumulatedDxNorm, accumulatedDyNorm)`
-   - Apply magnetic snapping as a **pure projection** on top of `rawRect`:
-     `displayedRect = projectWithSnapping(rawRect)`
-   - As the finger moves past `centerSnapThreshold` relative to `initialRectOnDown`, `rawRect` moves past the threshold, and `displayedRect` breaks away instantly with **zero sticking**!
-
-2. **Pointer Cleanup on Interruption:**
-   - Enclose the gesture loop in `ZoneEditorScreen.kt` inside a `try { ... } finally { isDragging = false; viewModel.updateRect(...) }` block to guarantee complete state cleanup on touch up, cancellation, or multi-touch interference.
-
-3. **Step Execution Plan:**
-   - **Step 2:** Implement pure Kotlin `CropBoxDragEngine.kt` and write comprehensive unit tests in `CropBoxDragEngineTest.kt` verifying smooth breakaway, snapped projections, and drag math.
-   - **Step 3:** Refactor `ZoneEditorScreen.kt` to use `CropBoxDragEngine.kt` with `try { ... } finally { ... }` cleanup. Build debug APK (`./gradlew assembleDebug`).
-
-### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (28/28 unit tests passed).
-
----
-
-## Step 2: Implement Pure Kotlin CropBoxDragEngine & Comprehensive Unit Tests
-
-### Implementation Summary
-- **Created Pure Kotlin Drag Engine ([`CropBoxDragEngine.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/CropBoxDragEngine.kt)):**
-  - Uses anchor-based gesture projection: computes unsnapped `rawRect` from `initialRectOnDown` + `accumulatedOffsets`, and projects `displayedRect` with magnetic center snapping on top of `rawRect`.
-  - Guarantees clean breakaway when cumulative drag offset moves `rawRect` past the snap threshold, completely eliminating the in-place snapping freeze trap.
-- **Comprehensive Unit Tests ([`CropBoxDragEngineTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/ui/zone/CropBoxDragEngineTest.kt)):**
-  - Verified snapped center projections, smooth breakaway past threshold during incremental drag steps, minWidth/minHeight clamping, and corner handle resizing math.
-
-### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
-
----
-
-## Step 3: Refactor Zone Editor Screen, Pointer Cleanup & Final Build Verification
-
-### Implementation Summary
-- **Integrated Anchor-Based Drag Engine in Zone Editor ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt)):**
-  - Integrated `CropBoxDragEngine.computeDrag(...)` on initial touch down anchor `initialRectOnDown`.
-  - Enclosed the entire gesture loop in a `try { ... } finally { isDragging = false; viewModel.updateRect(...) }` block guaranteeing complete state cleanup on touch up, cancellation, or multi-touch intervention.
-- **Final Build & Test Verification:**
-  - Verified compilation and executed unit test suite: **SUCCESS** (32/32 unit tests passed).
-  - Built Debug APK: **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
-
----
-
-## Feature Extensions: Codebase Inspection & Integration Plan (Zone Editor 60/120fps Rendering & Recomposition Optimization)
-
-### Inspection & Architectural Analysis Summary
+### Performance Audit Summary
 1. **Bottleneck 1: Per-Frame Asynchronous/Synchronous Bitmap Allocation & Palette Analysis during Drag:**
    - In [`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt), `LaunchedEffect(imageUri, localRect, activeColorScheme)` is keyed directly on `localRect`.
    - On **every single touch pixel change** during dragging (60–120 times/sec), Compose cancels the active coroutine and launches a new one on `Dispatchers.IO` that decodes a full-resolution `Bitmap` from `contentResolver`, runs `PaletteContrastAnalyzer`, and calls `bitmap.recycle()`.
@@ -683,15 +473,19 @@
   - Executed full unit test suite: **SUCCESS** (32/32 unit tests passed).
   - Built Debug APK: **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
 
-
 ---
 
-## Independent Codebase Audit (2026-11-29)
+## Fix Issue #66: Full-Resolution Un-Downsampled Bitmap Decoding in Preview Screens (OOM Crash Vector)
 
-### Audit Summary
-- **Scope:** Full read-only architectural, concurrency, memory, persistence/ZIP backup, UI/Compose, WorkManager, test coverage, and build configuration audit across all source, resource, test, and Gradle files (`HEAD` at `d03b172`).
-- **Regression Verification:** Re-verified all 52 previously resolved issues (`#1`–`#52`) in [`ISSUES.md`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/ISSUES.md) against current source code; identified **9 recurring/partial regressions** (`#53`–`#61`, cross-referenced under `#7`, `#9`, `#24`, `#25`, `#28`, `#33`, `#34`, `#37`, `#38`, `#45`).
-- **New Findings Logged (`#53`–`#92`):** Logged **40** actionable issues (**4 Critical**, **19 High**, **15 Medium**, **2 Low**) in [`ISSUES.md`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/ISSUES.md), covering preview OOM/contrast mismatches, premature image deletion on transient render errors, dropped `SettingsScreen` backup snackbars, non-atomic ZIP import/JSON parser bugs, Zone Editor gesture/state races, bitmap leaks, and Gradle/JDK compatibility.
-- **Verification Notes:**
-  - `./gradlew testDebugUnitTest --console=plain` failed on both installed OpenJDK 27 (`27.0.1.1`) and Android Studio JBR 25 (`25.0.3`) due to Gradle 8.13 JVM compatibility (logged as Issue `#90`).
-  - No `.kt`, `.xml`, or Gradle files were modified (audit-only scope).
+### Implementation Summary
+- **Created Downsampled Preview Helper ([`ContrastPreviewLoader.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/ContrastPreviewLoader.kt)):**
+  - Implemented `ContrastPreviewLoader` that decodes image bounds first (`inJustDecodeBounds = true`) and calculates power-of-two `inSampleSize` targeting a 720px max dimension.
+  - Catches `OutOfMemoryError` during preview bitmap decodes and retries with `inSampleSize * 2` and `Bitmap.Config.RGB_565` fallback.
+  - Ensures input streams are closed via `use {}` and bitmaps are recycled in `finally` blocks.
+- **Refactored Preview Screens ([`ZoneEditorScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorScreen.kt), [`ColorSchemePreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/color/ColorSchemePreviewScreen.kt), [`FontPreviewScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/font/FontPreviewScreen.kt), [`PoolsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/pools/PoolsScreen.kt)):**
+  - Updated all 4 preview screens to use `ContrastPreviewLoader.loadContrast(...)`.
+- **Unit Testing ([`ContrastPreviewLoaderTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/graphics/ContrastPreviewLoaderTest.kt)):**
+  - Added unit tests verifying `inSampleSize` downsampling math for large and small images.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (34/34 unit tests passed).

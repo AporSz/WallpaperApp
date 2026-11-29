@@ -1,7 +1,5 @@
 package com.example.wallpaperapp.ui.color
 
-import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -51,7 +49,7 @@ import coil.compose.AsyncImage
 import com.example.wallpaperapp.domain.engine.ContrastResult
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextColorScheme
-import com.example.wallpaperapp.graphics.PaletteContrastAnalyzer
+import com.example.wallpaperapp.graphics.ContrastPreviewLoader
 import com.example.wallpaperapp.graphics.QuoteTextCanvasDrawer
 import com.example.wallpaperapp.ui.components.CleanWallpaperPreviewScaffold
 import com.example.wallpaperapp.ui.dashboard.DashboardViewModel
@@ -96,37 +94,12 @@ fun ColorSchemePreviewScreen(
         )
     }
 
-    // Recalculate dynamic text color and drop shadow on IO thread
+    // Recalculate dynamic text color and drop shadow on IO thread safely using downsampled ContrastPreviewLoader
     LaunchedEffect(imageUriString, rect, previewScheme) {
         withContext(Dispatchers.IO) {
-            val analyzer = PaletteContrastAnalyzer()
-            val bitmap = if (!imageUriString.isNullOrEmpty()) {
-                try {
-                    val uri = Uri.parse(imageUriString)
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            } else {
-                null
-            }
-
-            if (bitmap != null) {
-                val computed = analyzer.analyzeContrast(bitmap, rect, previewScheme)
-                withContext(Dispatchers.Main) {
-                    contrastResult = computed
-                }
-                bitmap.recycle()
-            } else {
-                withContext(Dispatchers.Main) {
-                    contrastResult = ContrastResult(
-                        textColorArgb = android.graphics.Color.WHITE,
-                        shadowColorArgb = android.graphics.Color.BLACK,
-                        isDarkBackground = true
-                    )
-                }
+            val computed = ContrastPreviewLoader.loadContrast(context, imageUriString, rect, previewScheme)
+            withContext(Dispatchers.Main) {
+                contrastResult = computed
             }
         }
     }

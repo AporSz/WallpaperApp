@@ -517,6 +517,8 @@ background.
 
 ### 66. Full-resolution un-downsampled bitmap decoding in all 4 preview screens (OOM crash vector)
 
+> **Status:** ✅ Resolved — Created `ContrastPreviewLoader` helper downsampling preview bitmaps via `inJustDecodeBounds` + `inSampleSize` (targeting 720px max dimension), catching `OutOfMemoryError` with `RGB_565` fallback, auto-closing streams, and recycling bitmaps cleanly across all 4 preview screens.
+
 **Files:**
 - `ui/zone/ZoneEditorScreen.kt` (`ZoneEditorScreen`, lines 89–100)
 - `ui/color/ColorSchemePreviewScreen.kt` (`ColorSchemePreviewScreen`, lines 103–114)

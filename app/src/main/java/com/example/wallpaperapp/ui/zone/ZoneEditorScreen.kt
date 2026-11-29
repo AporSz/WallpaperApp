@@ -1,6 +1,5 @@
 package com.example.wallpaperapp.ui.zone
 
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,7 +38,7 @@ import coil.compose.AsyncImage
 import com.example.wallpaperapp.domain.engine.ContrastResult
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextOrientation
-import com.example.wallpaperapp.graphics.PaletteContrastAnalyzer
+import com.example.wallpaperapp.graphics.ContrastPreviewLoader
 import com.example.wallpaperapp.graphics.QuoteTextCanvasDrawer
 import com.example.wallpaperapp.ui.components.CleanWallpaperPreviewScaffold
 import kotlinx.coroutines.Dispatchers
@@ -85,34 +84,9 @@ fun ZoneEditorScreen(
         if (!isDragging) {
             val rectToAnalyze = localRect
             withContext(Dispatchers.IO) {
-                val analyzer = PaletteContrastAnalyzer()
-                val bitmap = if (!imageUri.isNullOrEmpty()) {
-                    try {
-                        val uri = Uri.parse(imageUri)
-                        context.contentResolver.openInputStream(uri)?.use { stream ->
-                            BitmapFactory.decodeStream(stream)
-                        }
-                    } catch (_: Exception) {
-                        null
-                    }
-                } else {
-                    null
-                }
-
-                if (bitmap != null) {
-                    val computed = analyzer.analyzeContrast(bitmap, rectToAnalyze, activeColorScheme)
-                    withContext(Dispatchers.Main) {
-                        contrastResult = computed
-                    }
-                    bitmap.recycle()
-                } else {
-                    withContext(Dispatchers.Main) {
-                        contrastResult = ContrastResult(
-                            textColorArgb = android.graphics.Color.WHITE,
-                            shadowColorArgb = android.graphics.Color.BLACK,
-                            isDarkBackground = true
-                        )
-                    }
+                val computed = ContrastPreviewLoader.loadContrast(context, imageUri, rectToAnalyze, activeColorScheme)
+                withContext(Dispatchers.Main) {
+                    contrastResult = computed
                 }
             }
         }

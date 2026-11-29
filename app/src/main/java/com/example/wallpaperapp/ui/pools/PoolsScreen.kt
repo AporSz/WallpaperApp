@@ -77,6 +77,7 @@ import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextColorScheme
 import com.example.wallpaperapp.domain.model.TextOrientation
 import com.example.wallpaperapp.domain.model.WallpaperImage
+import com.example.wallpaperapp.graphics.ContrastPreviewLoader
 import com.example.wallpaperapp.graphics.LandscapeOrientationTransformation
 import com.example.wallpaperapp.graphics.PaletteContrastAnalyzer
 import com.example.wallpaperapp.graphics.QuoteTextCanvasDrawer
@@ -513,34 +514,9 @@ fun PoolItemFullScreenPreview(
 
     LaunchedEffect(activeImageUri, rect, textColorScheme) {
         withContext(Dispatchers.IO) {
-            val analyzer = PaletteContrastAnalyzer()
-            val bitmap = if (!activeImageUri.isNullOrEmpty()) {
-                try {
-                    val uri = Uri.parse(activeImageUri)
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            } else {
-                null
-            }
-
-            if (bitmap != null) {
-                val computed = analyzer.analyzeContrast(bitmap, rect, textColorScheme)
-                withContext(Dispatchers.Main) {
-                    contrastResult = computed
-                }
-                bitmap.recycle()
-            } else {
-                withContext(Dispatchers.Main) {
-                    contrastResult = ContrastResult(
-                        textColorArgb = android.graphics.Color.WHITE,
-                        shadowColorArgb = android.graphics.Color.BLACK,
-                        isDarkBackground = true
-                    )
-                }
+            val computed = ContrastPreviewLoader.loadContrast(context, activeImageUri, rect, textColorScheme)
+            withContext(Dispatchers.Main) {
+                contrastResult = computed
             }
         }
     }
