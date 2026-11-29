@@ -222,7 +222,8 @@ fun MainAppScreen(
                         onToggleBottomNav = { isBottomNavVisible = !isBottomNavVisible }
                     )
                     2 -> PoolsScreen(
-                        viewModel = poolsViewModel
+                        viewModel = poolsViewModel,
+                        snackbarHostState = snackbarHostState
                     )
                 }
             }

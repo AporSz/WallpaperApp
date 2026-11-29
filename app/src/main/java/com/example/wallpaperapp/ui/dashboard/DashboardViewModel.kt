@@ -9,10 +9,17 @@ import androidx.lifecycle.viewModelScope
 import com.example.wallpaperapp.data.local.FontStorageManager
 import com.example.wallpaperapp.domain.model.AppThemeMode
 import com.example.wallpaperapp.domain.model.BackupScope
+import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
+import com.example.wallpaperapp.domain.model.NormalizedRect
+import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.ScheduleConfig
 import com.example.wallpaperapp.domain.model.TextColorScheme
+import com.example.wallpaperapp.domain.model.TextOrientation
+import com.example.wallpaperapp.domain.model.WallpaperImage
 import com.example.wallpaperapp.domain.model.WallpaperTarget
+import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.LibraryBackupRepository
+import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
 import com.example.wallpaperapp.domain.scheduler.WallpaperScheduler
 import com.example.wallpaperapp.domain.usecase.RotateWallpaperUseCase
@@ -67,8 +74,8 @@ class DashboardViewModel(
     val textGlowEnabledState: StateFlow<Boolean> = settingsRepository.observeTextGlowEnabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val landscapeHandlingModeState: StateFlow<com.example.wallpaperapp.domain.model.LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.wallpaperapp.domain.model.LandscapeHandlingMode.ROTATE_90_CW)
+    val landscapeHandlingModeState: StateFlow<LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LandscapeHandlingMode.ROTATE_90_CW)
 
     private val _applyState = MutableStateFlow<ApplyState>(ApplyState.Idle)
     val applyState: StateFlow<ApplyState> = _applyState.asStateFlow()
@@ -93,33 +100,33 @@ class DashboardViewModel(
 
     fun openExportDialog() { _showExportDialog.value = true }
     fun dismissExportDialog() { _showExportDialog.value = false }
-    fun setExportScope(scope: BackupScope) { _exportScopeState.value = scope }
 
     fun openImportDialog() { _showImportDialog.value = true }
     fun dismissImportDialog() { _showImportDialog.value = false }
+
+    fun setExportScope(scope: BackupScope) { _exportScopeState.value = scope }
     fun setImportScope(scope: BackupScope) { _importScopeState.value = scope }
 
     fun exportLibrary(destinationUri: Uri) {
         viewModelScope.launch {
             _isBackupInProgress.value = true
-            val scope = _exportScopeState.value
-            val result = libraryBackupRepository.exportLibrary(destinationUri.toString(), scope)
-            _isBackupInProgress.value = false
-            if (result.isSuccess) {
-                val summary = result.getOrNull()
-                val msg = if (summary != null) {
-                    var text = "Exported ${summary.exportedQuotesCount} quotes and ${summary.exportedImagesCount} images successfully!"
-                    if (summary.skippedImagesCount > 0) {
-                        text += " (${summary.skippedImagesCount} unreadable images skipped)"
+            try {
+                val result = libraryBackupRepository.exportLibrary(destinationUri.toString(), _exportScopeState.value)
+                result.fold(
+                    onSuccess = { summary ->
+                        val msg = "Backup exported successfully! (${summary.exportedQuotesCount} quotes, ${summary.exportedImagesCount} images)"
+                        _message.emit(msg)
+                    },
+                    onFailure = { error ->
+                        Log.e("DashboardViewModel", "Export failed", error)
+                        _message.emit("Export failed: ${error.message}")
                     }
-                    text
-                } else {
-                    "Library backup exported successfully!"
-                }
-                _message.emit(msg)
-            } else {
-                val errorMsg = result.exceptionOrNull()?.message ?: "Export failed"
-                _message.emit("Export Error: $errorMsg")
+                )
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Export exception", e)
+                _message.emit("Export failed: ${e.message}")
+            } finally {
+                _isBackupInProgress.value = false
             }
         }
     }
@@ -127,101 +134,153 @@ class DashboardViewModel(
     fun importLibrary(sourceUri: Uri) {
         viewModelScope.launch {
             _isBackupInProgress.value = true
-            val scope = _importScopeState.value
-            val result = libraryBackupRepository.importLibrary(sourceUri.toString(), scope)
-            _isBackupInProgress.value = false
-            if (result.isSuccess) {
-                val summary = result.getOrNull()
-                val msg = if (summary != null) {
-                    var text = "Imported ${summary.importedQuotesCount} quotes and ${summary.importedImagesCount} images!"
-                    if (summary.skippedDuplicateQuotesCount > 0) {
-                        text += " (${summary.skippedDuplicateQuotesCount} duplicate quotes skipped)"
+            try {
+                val result = libraryBackupRepository.importLibrary(sourceUri.toString(), _importScopeState.value)
+                result.fold(
+                    onSuccess = { summary ->
+                        val msg = "Import complete! (${summary.importedQuotesCount} quotes, ${summary.importedImagesCount} images added)"
+                        _message.emit(msg)
+                    },
+                    onFailure = { error ->
+                        Log.e("DashboardViewModel", "Import failed", error)
+                        _message.emit("Import failed: ${error.message}")
                     }
-                    text
-                } else {
-                    "Library imported successfully!"
-                }
-                _message.emit(msg)
-            } else {
-                val errorMsg = result.exceptionOrNull()?.message ?: "Import failed"
-                _message.emit("Import Error: $errorMsg")
+                )
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Import exception", e)
+                _message.emit("Import failed: ${e.message}")
+            } finally {
+                _isBackupInProgress.value = false
             }
         }
     }
 
     fun setWallpaperTarget(target: WallpaperTarget) {
         viewModelScope.launch {
-            settingsRepository.setWallpaperTarget(target)
+            try {
+                settingsRepository.setWallpaperTarget(target)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to update wallpaper target", e)
+                _message.emit("Failed to update target: ${e.message}")
+            }
         }
     }
 
     fun setScheduleEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            val current = scheduleState.value
-            val updated = current.copy(isEnabled = enabled)
-            settingsRepository.setScheduleConfig(updated)
-            wallpaperScheduler.schedule(updated)
+            try {
+                val current = scheduleState.value
+                val updated = current.copy(isEnabled = enabled)
+                settingsRepository.setScheduleConfig(updated)
+                wallpaperScheduler.schedule(updated)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to update schedule status", e)
+                _message.emit("Failed to update schedule: ${e.message}")
+            }
         }
     }
 
     fun setScheduleInterval(intervalMinutes: Long) {
         viewModelScope.launch {
-            val current = scheduleState.value
-            val updated = current.copy(intervalMinutes = intervalMinutes)
-            settingsRepository.setScheduleConfig(updated)
-            wallpaperScheduler.schedule(updated)
+            try {
+                val current = scheduleState.value
+                val updated = current.copy(intervalMinutes = intervalMinutes)
+                settingsRepository.setScheduleConfig(updated)
+                wallpaperScheduler.schedule(updated)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to update schedule interval", e)
+                _message.emit("Failed to update schedule: ${e.message}")
+            }
         }
     }
 
     fun setAppThemeMode(themeMode: AppThemeMode) {
         viewModelScope.launch {
-            settingsRepository.setAppThemeMode(themeMode)
+            try {
+                settingsRepository.setAppThemeMode(themeMode)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to set theme mode", e)
+                _message.emit("Failed to set theme: ${e.message}")
+            }
         }
     }
 
     fun setQuoteFontId(fontId: String) {
         viewModelScope.launch {
-            settingsRepository.setQuoteFontId(fontId)
+            try {
+                settingsRepository.setQuoteFontId(fontId)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to set font ID", e)
+                _message.emit("Failed to set font: ${e.message}")
+            }
         }
     }
 
     fun setIsBold(isBold: Boolean) {
         viewModelScope.launch {
-            settingsRepository.setIsBold(isBold)
+            try {
+                settingsRepository.setIsBold(isBold)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to set bold", e)
+            }
         }
     }
 
     fun setIsItalic(isItalic: Boolean) {
         viewModelScope.launch {
-            settingsRepository.setIsItalic(isItalic)
+            try {
+                settingsRepository.setIsItalic(isItalic)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to set italic", e)
+            }
         }
     }
 
     fun setShuffleFonts(enabled: Boolean) {
         viewModelScope.launch {
-            settingsRepository.setShuffleFonts(enabled)
+            try {
+                settingsRepository.setShuffleFonts(enabled)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to set shuffle fonts", e)
+            }
         }
     }
 
     fun setTextColorScheme(scheme: TextColorScheme) {
         viewModelScope.launch {
-            settingsRepository.setTextColorScheme(scheme)
+            try {
+                settingsRepository.setTextColorScheme(scheme)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to set color scheme", e)
+            }
         }
     }
 
     fun setTextGlowEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            settingsRepository.setTextGlowEnabled(enabled)
+            try {
+                settingsRepository.setTextGlowEnabled(enabled)
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to set text glow", e)
+            }
         }
     }
 
     fun importCustomFont(context: Context, uri: Uri) {
         viewModelScope.launch {
-            val fontManager = FontStorageManager(context)
-            val customPath = fontManager.saveCustomFont(uri)
-            if (customPath != null) {
-                val fontId = "custom_$customPath"
-                settingsRepository.setQuoteFontId(fontId)
+            try {
+                val fontManager = FontStorageManager(context)
+                val customPath = fontManager.saveCustomFont(uri)
+                if (customPath != null) {
+                    val fontId = "custom_$customPath"
+                    settingsRepository.setQuoteFontId(fontId)
+                    _message.emit("Font imported successfully!")
+                } else {
+                    _message.emit("Failed to import font: invalid or unsupported file format")
+                }
+            } catch (e: Exception) {
+                Log.e("DashboardViewModel", "Failed to import custom font", e)
+                _message.emit("Failed to import font: ${e.message}")
             }
         }
     }

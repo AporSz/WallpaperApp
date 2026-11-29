@@ -45,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -87,7 +88,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun PoolsScreen(
-    viewModel: PoolsViewModel
+    viewModel: PoolsViewModel,
+    snackbarHostState: SnackbarHostState
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -102,6 +104,12 @@ fun PoolsScreen(
 
     val quotes by viewModel.quotesState.collectAsState()
     val images by viewModel.imagesState.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.message.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
 
     val landscapeMode by viewModel.landscapeHandlingModeState.collectAsState()
     val rect by viewModel.rectState.collectAsState()

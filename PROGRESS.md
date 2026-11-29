@@ -197,7 +197,7 @@
   - Updated `buildFormattedSpannable(quote)` and `createStaticLayout(...)` to check `quote.showQuotationMarks`.
   - When `quote.showQuotationMarks == true`: wraps quote text in quotation marks (`“...”`).
   - When `quote.showQuotationMarks == false`: renders clean quote text without quotation marks, while preserving normal author formatting.
-  - Ensures background `WorkManager` wallpaper rendering and all full-screen / live previews respect each quote's individual `showQuotationMarks` preference.
+  - Ensures background `WorkManager` rendering and all full-screen / live previews respect each quote's individual `showQuotationMarks` preference.
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (23/23 unit tests passed).
@@ -551,6 +551,20 @@
   - Disabled "Shuffle & Apply Now" button and displayed `CircularProgressIndicator` with "Updating Wallpaper..." while `ApplyState.Loading` is active.
 - **Unit Testing ([`DashboardViewModelTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/ui/dashboard/DashboardViewModelTest.kt)):**
   - Added unit tests verifying `applyState` state transitions (`Idle` $\rightarrow$ `Loading` $\rightarrow$ `Success`) and `resetApplyState()`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (38/38 unit tests passed).
+
+---
+
+## Fix Issue #54: Wire `PoolsScreen` Message Collection & ViewModel Exception Handling
+
+### Implementation Summary
+- **Wired `SnackbarHostState` in `PoolsScreen` ([`PoolsScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/pools/PoolsScreen.kt), [`MainActivity.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/MainActivity.kt)):**
+  - Passed `snackbarHostState` to `PoolsScreen` in `MainActivity.kt`.
+  - Added a `LaunchedEffect(Unit)` in `PoolsScreen` collecting `viewModel.message` and displaying snackbar notifications when errors or operations occur.
+- **Structured Error Handling in ViewModels ([`DashboardViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardViewModel.kt), [`ZoneEditorViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorViewModel.kt)):**
+  - Wrapped all mutating `viewModelScope.launch` setters (`setWallpaperTarget`, `setScheduleEnabled`, `setScheduleInterval`, `setAppThemeMode`, `setQuoteFontId`, `importCustomFont`, etc.) in `try-catch` blocks with error logging and user feedback emission.
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (38/38 unit tests passed).

@@ -297,7 +297,7 @@ messages may appear in the UI.
 ### 25. `addImage` / `removeImage` silently swallow errors
 
 > **Status:** ✅ Resolved — Wrapped repository mutations (`addQuote`, `deleteQuote`, `addImages`, `deleteImage`, `setLandscapeHandlingMode`) inside `try-catch` blocks in `PoolsViewModel.kt` with error logging and `_message` emission.
-> ⚠️ **Reappeared (Partial):** `PoolsScreen` never collects `PoolsViewModel.message`, and `DashboardViewModel`/`ZoneEditorViewModel` mutations still lack error handling — see Issue #54.
+> ⚠️ **Reappeared (Partial):** `PoolsScreen` never collected `PoolsViewModel.message`, and `DashboardViewModel`/`ZoneEditorViewModel` mutations lacked error handling. (Resolved again in Issue #54).
 
 **File:** `ui/pools/PoolsViewModel.kt`
 
@@ -650,6 +650,8 @@ Collect `applyState` via `collectAsStateWithLifecycle()` in `DashboardScreen`, d
 ---
 
 ### 54. 🔄 Recurring (Regression of Issue #25): `PoolsScreen` drops `PoolsViewModel.message`; other ViewModel mutations lack error handling
+
+> **Status:** ✅ Resolved — Passed `snackbarHostState` to `PoolsScreen`, collected `viewModel.message` in `PoolsScreen`, and wrapped all mutating `viewModelScope.launch` blocks in `DashboardViewModel` and `ZoneEditorViewModel` in `try-catch` blocks with error logging and user feedback.
 
 **Files:**
 - `ui/pools/PoolsScreen.kt` (`PoolsScreen`, lines 88–444)
