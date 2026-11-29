@@ -382,7 +382,7 @@ background.
 ### 34. No foreground notification for long-running worker
 
 > **Status:** ✅ Resolved — Handled in `WallpaperWorker.kt` with exponential backoff retries and failure handling.
-> ⚠️ **Reappeared:** Neither `setForeground()`/`getForegroundInfo()` nor explicit `BackoffPolicy` is implemented — see Issue #57.
+> ⚠️ **Reappeared:** Neither `setForeground()`/`getForegroundInfo()` nor explicit `BackoffPolicy` was implemented. (Resolved again in Issue #57).
 
 **File:** `worker/WallpaperWorker.kt`
 
@@ -671,6 +671,8 @@ Pass `snackbarHostState` to `PoolsScreen` (or collect all ViewModel `message` fl
 ---
 
 ### 57. 🔄 Recurring (Regression of Issue #34): `WallpaperWorker` lacks foreground execution and explicit backoff policy
+
+> **Status:** ✅ Resolved — Implemented `getForegroundInfo()` and `setForeground()` in `WallpaperWorker` with data-sync foreground service notification, capped `runAttemptCount` at 3, and configured `BackoffPolicy.EXPONENTIAL` backoff criteria in `WorkManagerScheduler`.
 
 **Files:**
 - `worker/WallpaperWorker.kt` (lines 9–46)

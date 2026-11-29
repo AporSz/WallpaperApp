@@ -361,7 +361,7 @@
   - Updated [`TextColorSchemeTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/model/TextColorSchemeTest.kt) verifying all 7 options.
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
 
 ---
 
@@ -460,7 +460,7 @@
   - Box translations (`CENTER` move gestures) reuse the cached layout instantly with **0 binary search iterations and 0 allocations**.
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
+- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
 
 ---
 
@@ -565,6 +565,21 @@
   - Added a `LaunchedEffect(Unit)` in `PoolsScreen` collecting `viewModel.message` and displaying snackbar notifications when errors or operations occur.
 - **Structured Error Handling in ViewModels ([`DashboardViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardViewModel.kt), [`ZoneEditorViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorViewModel.kt)):**
   - Wrapped all mutating `viewModelScope.launch` setters (`setWallpaperTarget`, `setScheduleEnabled`, `setScheduleInterval`, `setAppThemeMode`, `setQuoteFontId`, `importCustomFont`, etc.) in `try-catch` blocks with error logging and user feedback emission.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (38/38 unit tests passed).
+
+---
+
+## Fix Issue #57: Implement `WallpaperWorker` Foreground Promotion & Explicit Exponential Backoff
+
+### Implementation Summary
+- **Foreground Promotion Engine ([`WallpaperWorker.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/worker/WallpaperWorker.kt)):**
+  - Implemented `getForegroundInfo()` and `setForeground(getForegroundInfo())` in `WallpaperWorker` using low-priority notification channel (`wallpaper_rotation_channel`) and `ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC` for Android 12–15 background execution protection.
+- **Capped Attempt Count ([`WallpaperWorker.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/worker/WallpaperWorker.kt)):**
+  - Added `runAttemptCount >= MAX_RUN_ATTEMPTS` (3 attempts) check returning `Result.failure()` to prevent unbounded background retries.
+- **Exponential Backoff Configuration ([`WorkManagerScheduler.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/worker/WorkManagerScheduler.kt)):**
+  - Configured `.setBackoffCriteria(BackoffPolicy.EXPONENTIAL, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS)` on `PeriodicWorkRequestBuilder`.
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (38/38 unit tests passed).
