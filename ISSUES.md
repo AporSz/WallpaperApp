@@ -287,7 +287,7 @@ default typeface. Font display name from `lastPathSegment` can be an opaque docu
 ### 24. `ApplyState.Success` never resets to `Idle`
 
 > **Status:** ✅ Resolved — Implemented `ApplyState` sealed interface in `DashboardViewModel.kt` with `resetApplyState()` method to reset application state back to `ApplyState.Idle` after operations complete.
-> ⚠️ **Reappeared:** Regressed — `DashboardScreen` never observes `applyState` or calls `resetApplyState()` — see Issue #53.
+> ⚠️ **Reappeared:** Regressed — `DashboardScreen` never observed `applyState` or called `resetApplyState()`. (Resolved again in Issue #53).
 
 **File:** `ui/dashboard/DashboardViewModel.kt`
 
@@ -621,6 +621,8 @@ Host a single `Scaffold(snackbarHost = ...)` at the `MainAppScreen` root (or pas
 ## 🟠 High
 
 ### 53. 🔄 Recurring (Regression of Issue #24): `ApplyState` never observed or reset; double-tap race on `rotateNow()`
+
+> **Status:** ✅ Resolved — Collected `applyState` in `DashboardScreen`, added re-entry guard in `rotateNow()`, disabled button with `CircularProgressIndicator` during `ApplyState.Loading`, and reset `applyState` after displaying feedback.
 
 **Files:**
 - `ui/dashboard/DashboardViewModel.kt` (`applyState`, `resetApplyState`, `rotateNow`, lines 70–71, 226–244)

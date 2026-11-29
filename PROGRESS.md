@@ -197,7 +197,7 @@
   - Updated `buildFormattedSpannable(quote)` and `createStaticLayout(...)` to check `quote.showQuotationMarks`.
   - When `quote.showQuotationMarks == true`: wraps quote text in quotation marks (`“...”`).
   - When `quote.showQuotationMarks == false`: renders clean quote text without quotation marks, while preserving normal author formatting.
-  - Ensures background `WorkManager` rendering and all full-screen / live previews respect each quote's individual `showQuotationMarks` preference.
+  - Ensures background `WorkManager` wallpaper rendering and all full-screen / live previews respect each quote's individual `showQuotationMarks` preference.
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (23/23 unit tests passed).
@@ -537,3 +537,20 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (36/36 unit tests passed).
+
+---
+
+## Fix Issue #53: Observe & Reset ApplyState & Guard `rotateNow()` Against Re-Entry
+
+### Implementation Summary
+- **Collected `applyState` & Handled Reset ([`DashboardScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardScreen.kt)):**
+  - Collected `applyState` via `collectAsState()` in `DashboardScreen` and added `LaunchedEffect(applyState)` resetting `applyState` back to `ApplyState.Idle` after displaying feedback snackbars.
+- **Re-Entry Guard in ViewModel ([`DashboardViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardViewModel.kt)):**
+  - Added a guard in `rotateNow()` returning immediately if `_applyState.value is ApplyState.Loading`.
+- **UI Progress Indicator & Disabled Button State ([`DashboardScreen.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardScreen.kt)):**
+  - Disabled "Shuffle & Apply Now" button and displayed `CircularProgressIndicator` with "Updating Wallpaper..." while `ApplyState.Loading` is active.
+- **Unit Testing ([`DashboardViewModelTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/ui/dashboard/DashboardViewModelTest.kt)):**
+  - Added unit tests verifying `applyState` state transitions (`Idle` $\rightarrow$ `Loading` $\rightarrow$ `Success`) and `resetApplyState()`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (38/38 unit tests passed).

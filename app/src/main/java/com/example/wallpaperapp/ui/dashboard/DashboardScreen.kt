@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -77,6 +79,7 @@ fun DashboardScreen(
     val shuffleFonts by viewModel.shuffleFontsState.collectAsState()
     val activeColorScheme by viewModel.textColorSchemeState.collectAsState()
     val textGlowEnabled by viewModel.textGlowEnabledState.collectAsState()
+    val applyState by viewModel.applyState.collectAsState()
 
     var isScheduleExpanded by remember { mutableStateOf(false) }
     var isFontDropdownExpanded by remember { mutableStateOf(false) }
@@ -102,6 +105,18 @@ fun DashboardScreen(
     LaunchedEffect(Unit) {
         viewModel.message.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(applyState) {
+        when (val state = applyState) {
+            is ApplyState.Success -> {
+                viewModel.resetApplyState()
+            }
+            is ApplyState.Error -> {
+                viewModel.resetApplyState()
+            }
+            else -> {}
         }
     }
 
@@ -440,16 +455,36 @@ fun DashboardScreen(
         }
 
         // 5. Manual Shuffle & Apply Now
+        val isApplying = applyState is ApplyState.Loading
+
         Button(
             onClick = { viewModel.rotateNow() },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(56.dp),
+            enabled = !isApplying
         ) {
-            Text(
-                text = "Shuffle & Apply Now",
-                style = MaterialTheme.typography.titleMedium
-            )
+            if (isApplying) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.5.dp
+                    )
+                    Text(
+                        text = "Updating Wallpaper...",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            } else {
+                Text(
+                    text = "Shuffle & Apply Now",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
         }
     }
 

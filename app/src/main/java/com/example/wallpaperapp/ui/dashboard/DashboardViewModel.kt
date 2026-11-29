@@ -231,6 +231,9 @@ class DashboardViewModel(
     }
 
     fun rotateNow() {
+        if (_applyState.value is ApplyState.Loading) {
+            return
+        }
         viewModelScope.launch {
             _applyState.value = ApplyState.Loading
             val result = rotateWallpaperUseCase()
