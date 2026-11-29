@@ -126,7 +126,14 @@ class RotateWallpaperUseCase(
                 return@withContext Result.failure(IllegalStateException("Failed to load or render any valid background image"))
             }
 
-            val applied = wallpaperApplier.applyWallpaper(renderedBitmap, targetScreen)
+            val applied = try {
+                wallpaperApplier.applyWallpaper(renderedBitmap, targetScreen)
+            } finally {
+                if (!renderedBitmap.isRecycled) {
+                    renderedBitmap.recycle()
+                }
+            }
+
             if (applied) {
                 settingsRepository.setQuoteShuffleQueue(updatedQuoteQueue)
                 settingsRepository.setImageShuffleQueue(updatedImageQueue)

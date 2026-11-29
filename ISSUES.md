@@ -109,7 +109,7 @@ they will be silently suppressed.
 ### 7. Full-screen bitmap allocation without memory checks
 
 > **Status:** ✅ Resolved — Implemented low-memory detection via `ActivityManager` and `Runtime.freeMemory()`, added `RGB_565` fallback, wrapped bitmap creations in `createBitmapSafely` with `OutOfMemoryError` handling, and immediately recycled intermediate background bitmaps.
-> ⚠️ **Reappeared (Partial):** Source bitmap and rendered bitmap leaks remain in `CanvasWallpaperRenderer` and `RotateWallpaperUseCase` — see Issue #60.
+> ⚠️ **Reappeared (Partial):** Source bitmap and rendered bitmap leaks remained in `CanvasWallpaperRenderer` and `RotateWallpaperUseCase`. (Resolved again in Issue #60).
 
 **File:** `graphics/CanvasWallpaperRenderer.kt`
 
@@ -690,6 +690,8 @@ Implement `getForegroundInfo()` and `setForeground(getForegroundInfo())` (or rem
 ---
 
 ### 60. 🔄 Recurring (Regression of Issue #7): Source and rendered bitmaps still leaked in `CanvasWallpaperRenderer` and `RotateWallpaperUseCase`
+
+> **Status:** ✅ Resolved — Recycled intermediate `srcBitmap` inside `CanvasWallpaperRenderer.loadScaledBitmap` `finally` block when internally decoded, recycled intermediate `inputBitmap` on allocation failures in `cropCenterFill`, and wrapped `wallpaperApplier.applyWallpaper` inside `try { ... } finally { renderedBitmap.recycle() }` in `RotateWallpaperUseCase`.
 
 **Files:**
 - `graphics/CanvasWallpaperRenderer.kt` (`loadScaledBitmap`, `cropCenterFill`, lines 85–93, 184–241)

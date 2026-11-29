@@ -59,7 +59,7 @@ class CanvasWallpaperRenderer(
             val canvas = Canvas(compositeBitmap)
             canvas.drawBitmap(backgroundBitmap, 0f, 0f, null)
 
-            // Recycle background bitmap immediately after drawing onto composite canvas to free 18MB+ memory
+            // Recycle background bitmap immediately after drawing onto composite canvas to free memory
             if (backgroundBitmap != compositeBitmap && !backgroundBitmap.isRecycled) {
                 backgroundBitmap.recycle()
             }
@@ -109,13 +109,21 @@ class CanvasWallpaperRenderer(
     }
 
     private fun loadScaledBitmap(input: Any, targetWidth: Int, targetHeight: Int, mode: LandscapeHandlingMode): InternalLoadResult {
+        val isInternallyDecoded = input !is Bitmap
+        var srcBitmap: Bitmap? = null
+
         return try {
             when (input) {
-                is Bitmap -> InternalLoadResult.Success(cropCenterFill(input, targetWidth, targetHeight, mode) ?: return InternalLoadResult.TransientError(null))
+                is Bitmap -> {
+                    srcBitmap = input
+                    val cropped = cropCenterFill(input, targetWidth, targetHeight, mode)
+                    if (cropped != null) InternalLoadResult.Success(cropped) else InternalLoadResult.TransientError(null)
+                }
                 is Uri -> {
                     when (val decodeResult = decodeUriDownsampled(input, targetWidth, targetHeight)) {
                         is InternalLoadResult.Success -> {
-                            val cropped = cropCenterFill(decodeResult.bitmap, targetWidth, targetHeight, mode)
+                            srcBitmap = decodeResult.bitmap
+                            val cropped = cropCenterFill(srcBitmap, targetWidth, targetHeight, mode)
                             if (cropped != null) InternalLoadResult.Success(cropped) else InternalLoadResult.TransientError(null)
                         }
                         else -> decodeResult
@@ -125,7 +133,8 @@ class CanvasWallpaperRenderer(
                     val uri = Uri.parse(input)
                     when (val decodeResult = decodeUriDownsampled(uri, targetWidth, targetHeight)) {
                         is InternalLoadResult.Success -> {
-                            val cropped = cropCenterFill(decodeResult.bitmap, targetWidth, targetHeight, mode)
+                            srcBitmap = decodeResult.bitmap
+                            val cropped = cropCenterFill(srcBitmap, targetWidth, targetHeight, mode)
                             if (cropped != null) InternalLoadResult.Success(cropped) else InternalLoadResult.TransientError(null)
                         }
                         else -> decodeResult
@@ -142,6 +151,11 @@ class CanvasWallpaperRenderer(
         } catch (e: Exception) {
             Log.e("CanvasWallpaperRenderer", "Error loading scaled bitmap", e)
             InternalLoadResult.TransientError(e)
+        } finally {
+            // Recycle intermediate decoded srcBitmap if it was generated internally and is different from cropped output
+            if (isInternallyDecoded && srcBitmap != null && !srcBitmap.isRecycled) {
+                srcBitmap.recycle()
+            }
         }
     }
 
@@ -237,8 +251,8 @@ class CanvasWallpaperRenderer(
     }
 
     private fun cropCenterFill(src: Bitmap, targetWidth: Int, targetHeight: Int, mode: LandscapeHandlingMode): Bitmap? {
+        var inputBitmap = src
         return try {
-            var inputBitmap = src
             var srcWidth = inputBitmap.width
             var srcHeight = inputBitmap.height
 
@@ -255,9 +269,10 @@ class CanvasWallpaperRenderer(
                 if (rotationDegrees != 0f) {
                     val matrix = Matrix().apply { postRotate(rotationDegrees) }
                     val rotated = Bitmap.createBitmap(inputBitmap, 0, 0, srcWidth, srcHeight, matrix, true)
-                    if (rotated != inputBitmap) {
-                        inputBitmap = rotated
+                    if (rotated != inputBitmap && !inputBitmap.isRecycled && inputBitmap != src) {
+                        inputBitmap.recycle()
                     }
+                    inputBitmap = rotated
                     srcWidth = inputBitmap.width
                     srcHeight = inputBitmap.height
                 }
@@ -275,7 +290,13 @@ class CanvasWallpaperRenderer(
             val dy = (targetHeight - scaledH) / 2f
 
             val preferredConfig = if (isLowMemory()) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
-            val result = createBitmapSafely(targetWidth, targetHeight, preferredConfig) ?: return null
+            val result = createBitmapSafely(targetWidth, targetHeight, preferredConfig)
+                ?: run {
+                    if (inputBitmap != src && !inputBitmap.isRecycled) {
+                        inputBitmap.recycle()
+                    }
+                    return null
+                }
 
             val canvas = Canvas(result)
             val matrix = Matrix().apply {
@@ -291,6 +312,9 @@ class CanvasWallpaperRenderer(
             result
         } catch (oom: OutOfMemoryError) {
             Log.e("CanvasWallpaperRenderer", "OOM in cropCenterFill", oom)
+            if (inputBitmap != src && !inputBitmap.isRecycled) {
+                inputBitmap.recycle()
+            }
             null
         }
     }

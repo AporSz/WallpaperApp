@@ -460,7 +460,7 @@
   - Box translations (`CENTER` move gestures) reuse the cached layout instantly with **0 binary search iterations and 0 allocations**.
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
 
 ---
 
