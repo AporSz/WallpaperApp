@@ -69,7 +69,8 @@ class MainActivity : ComponentActivity() {
                 settingsRepository = container.settingsRepository,
                 wallpaperScheduler = container.wallpaperScheduler,
                 rotateWallpaperUseCase = container.rotateWallpaperUseCase,
-                libraryBackupRepository = container.libraryBackupRepository
+                libraryBackupRepository = container.libraryBackupRepository,
+                fontRepository = container.fontRepository
             )
         }
 

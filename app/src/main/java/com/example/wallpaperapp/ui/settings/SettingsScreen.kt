@@ -76,7 +76,7 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri != null) {
-            viewModel.exportLibrary(uri)
+            viewModel.exportLibrary(uri.toString())
         }
     }
 
@@ -84,7 +84,7 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            viewModel.importLibrary(uri)
+            viewModel.importLibrary(uri.toString())
         }
     }
 

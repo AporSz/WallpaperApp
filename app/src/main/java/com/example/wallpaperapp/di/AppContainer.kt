@@ -50,6 +50,10 @@ class AppContainer(private val context: Context) {
         DataStoreSettingsRepository(context.applicationContext.dataStore)
     }
 
+    val fontRepository: com.example.wallpaperapp.domain.repository.FontRepository by lazy {
+        com.example.wallpaperapp.data.local.FontStorageManager(context.applicationContext)
+    }
+
     val libraryBackupRepository: LibraryBackupRepository by lazy {
         ZipLibraryBackupRepository(
             context = context.applicationContext,

@@ -1,12 +1,9 @@
 package com.example.wallpaperapp.ui.dashboard
 
-import android.content.Context
-import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.wallpaperapp.data.local.FontStorageManager
 import com.example.wallpaperapp.domain.model.AppThemeMode
 import com.example.wallpaperapp.domain.model.BackupScope
 import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
@@ -17,6 +14,7 @@ import com.example.wallpaperapp.domain.model.TextColorScheme
 import com.example.wallpaperapp.domain.model.TextOrientation
 import com.example.wallpaperapp.domain.model.WallpaperImage
 import com.example.wallpaperapp.domain.model.WallpaperTarget
+import com.example.wallpaperapp.domain.repository.FontRepository
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.LibraryBackupRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
@@ -44,7 +42,8 @@ class DashboardViewModel(
     private val settingsRepository: SettingsRepository,
     private val wallpaperScheduler: WallpaperScheduler,
     private val rotateWallpaperUseCase: RotateWallpaperUseCase,
-    private val libraryBackupRepository: LibraryBackupRepository
+    private val libraryBackupRepository: LibraryBackupRepository,
+    private val fontRepository: FontRepository
 ) : ViewModel() {
 
     val targetState: StateFlow<WallpaperTarget> = settingsRepository.observeWallpaperTarget()
@@ -107,11 +106,11 @@ class DashboardViewModel(
     fun setExportScope(scope: BackupScope) { _exportScopeState.value = scope }
     fun setImportScope(scope: BackupScope) { _importScopeState.value = scope }
 
-    fun exportLibrary(destinationUri: Uri) {
+    fun exportLibrary(destinationUriString: String) {
         viewModelScope.launch {
             _isBackupInProgress.value = true
             try {
-                val result = libraryBackupRepository.exportLibrary(destinationUri.toString(), _exportScopeState.value)
+                val result = libraryBackupRepository.exportLibrary(destinationUriString, _exportScopeState.value)
                 result.fold(
                     onSuccess = { summary ->
                         val msg = "Backup exported successfully! (${summary.exportedQuotesCount} quotes, ${summary.exportedImagesCount} images)"
@@ -131,11 +130,11 @@ class DashboardViewModel(
         }
     }
 
-    fun importLibrary(sourceUri: Uri) {
+    fun importLibrary(sourceUriString: String) {
         viewModelScope.launch {
             _isBackupInProgress.value = true
             try {
-                val result = libraryBackupRepository.importLibrary(sourceUri.toString(), _importScopeState.value)
+                val result = libraryBackupRepository.importLibrary(sourceUriString, _importScopeState.value)
                 result.fold(
                     onSuccess = { summary ->
                         val msg = "Import complete! (${summary.importedQuotesCount} quotes, ${summary.importedImagesCount} images added)"
@@ -266,11 +265,10 @@ class DashboardViewModel(
         }
     }
 
-    fun importCustomFont(context: Context, uri: Uri) {
+    fun importCustomFont(uriString: String) {
         viewModelScope.launch {
             try {
-                val fontManager = FontStorageManager(context)
-                val customPath = fontManager.saveCustomFont(uri)
+                val customPath = fontRepository.saveCustomFont(uriString)
                 if (customPath != null) {
                     val fontId = "custom_$customPath"
                     settingsRepository.setQuoteFontId(fontId)
@@ -312,7 +310,8 @@ class DashboardViewModel(
         private val settingsRepository: SettingsRepository,
         private val wallpaperScheduler: WallpaperScheduler,
         private val rotateWallpaperUseCase: RotateWallpaperUseCase,
-        private val libraryBackupRepository: LibraryBackupRepository
+        private val libraryBackupRepository: LibraryBackupRepository,
+        private val fontRepository: FontRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -320,7 +319,8 @@ class DashboardViewModel(
                 settingsRepository,
                 wallpaperScheduler,
                 rotateWallpaperUseCase,
-                libraryBackupRepository
+                libraryBackupRepository,
+                fontRepository
             ) as T
         }
     }

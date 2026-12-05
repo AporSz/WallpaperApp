@@ -756,6 +756,8 @@ Remove the `ShuffleBagEngine` import and default argument from `RotateWallpaperU
 
 ### 63. ViewModels accept `android.content.Context` and instantiate `FontStorageManager` inline
 
+> **Status:** ✅ Resolved — Extracted `FontRepository` domain interface implemented by `FontStorageManager`, bound it in `AppContainer.kt`, injected it into `DashboardViewModel`, updated `importCustomFont` to take `uriString: String`, and removed dead code + `Context` / `Uri` framework imports from ViewModels.
+
 **Files:**
 - `ui/dashboard/DashboardViewModel.kt` (`importCustomFont`, lines 3, 9, 215–224)
 - `ui/zone/ZoneEditorViewModel.kt` (`importCustomFont`, lines 3, 8, 94–103)

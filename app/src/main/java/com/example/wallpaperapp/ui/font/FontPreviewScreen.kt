@@ -103,7 +103,7 @@ fun FontPreviewScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            dashboardViewModel.importCustomFont(context, uri)
+            dashboardViewModel.importCustomFont(uri.toString())
         }
     }
 

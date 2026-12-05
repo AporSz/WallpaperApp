@@ -160,11 +160,16 @@ class DashboardViewModelTest {
         override fun cancel() {}
     }
 
+    private class FakeFontRepository : com.example.wallpaperapp.domain.repository.FontRepository {
+        override suspend fun saveCustomFont(uriString: String): String? = "fake/path/font.ttf"
+    }
+
     private lateinit var settingsRepository: FakeSettingsRepository
     private lateinit var quoteRepository: FakeQuoteRepository
     private lateinit var imageRepository: FakeImageRepository
     private lateinit var rotateWallpaperUseCase: RotateWallpaperUseCase
     private lateinit var backupRepository: FakeLibraryBackupRepository
+    private lateinit var fontRepository: FakeFontRepository
     private lateinit var scheduler: FakeWallpaperScheduler
     private lateinit var viewModel: DashboardViewModel
 
@@ -175,6 +180,7 @@ class DashboardViewModelTest {
         quoteRepository = FakeQuoteRepository()
         imageRepository = FakeImageRepository()
         backupRepository = FakeLibraryBackupRepository()
+        fontRepository = FakeFontRepository()
         scheduler = FakeWallpaperScheduler()
 
         rotateWallpaperUseCase = RotateWallpaperUseCase(
@@ -193,7 +199,8 @@ class DashboardViewModelTest {
             settingsRepository = settingsRepository,
             wallpaperScheduler = scheduler,
             rotateWallpaperUseCase = rotateWallpaperUseCase,
-            libraryBackupRepository = backupRepository
+            libraryBackupRepository = backupRepository,
+            fontRepository = fontRepository
         )
     }
 

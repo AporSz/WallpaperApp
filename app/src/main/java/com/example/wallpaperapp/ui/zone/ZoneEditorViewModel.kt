@@ -1,11 +1,9 @@
 package com.example.wallpaperapp.ui.zone
 
-import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.wallpaperapp.data.local.FontStorageManager
+import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
 import com.example.wallpaperapp.domain.model.NormalizedRect
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextColorScheme
@@ -47,8 +45,8 @@ class ZoneEditorViewModel(
     val textGlowEnabledState: StateFlow<Boolean> = settingsRepository.observeTextGlowEnabled()
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val landscapeHandlingModeState: StateFlow<com.example.wallpaperapp.domain.model.LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.wallpaperapp.domain.model.LandscapeHandlingMode.ROTATE_90_CW)
+    val landscapeHandlingModeState: StateFlow<LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LandscapeHandlingMode.ROTATE_90_CW)
 
     private val _sampleQuote = MutableStateFlow<Quote?>(null)
     val sampleQuote: StateFlow<Quote?> = _sampleQuote.asStateFlow()
@@ -78,30 +76,25 @@ class ZoneEditorViewModel(
 
     fun updateRect(rect: NormalizedRect) {
         viewModelScope.launch {
-            settingsRepository.setNormalizedRect(rect)
+            try {
+                settingsRepository.setNormalizedRect(rect)
+            } catch (_: Exception) {}
         }
     }
 
     fun setTextOrientation(orientation: TextOrientation) {
         viewModelScope.launch {
-            settingsRepository.setTextOrientation(orientation)
+            try {
+                settingsRepository.setTextOrientation(orientation)
+            } catch (_: Exception) {}
         }
     }
 
     fun setQuoteFontId(fontId: String) {
         viewModelScope.launch {
-            settingsRepository.setQuoteFontId(fontId)
-        }
-    }
-
-    fun importCustomFont(context: Context, uri: Uri) {
-        viewModelScope.launch {
-            val fontManager = FontStorageManager(context)
-            val customPath = fontManager.saveCustomFont(uri)
-            if (customPath != null) {
-                val fontId = "custom_$customPath"
+            try {
                 settingsRepository.setQuoteFontId(fontId)
-            }
+            } catch (_: Exception) {}
         }
     }
 

@@ -628,3 +628,18 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).
+
+---
+
+## Fix Issue #63: Extract `FontRepository` Interface & Remove Framework `Context`/`Uri` Imports from ViewModels
+
+### Implementation Summary
+- **Extracted Domain `FontRepository` ([`FontRepository.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/repository/FontRepository.kt), [`FontStorageManager.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/data/local/FontStorageManager.kt)):**
+  - Extracted domain `FontRepository` interface implemented by `FontStorageManager` in data layer.
+  - Bound `fontRepository` in [`AppContainer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/di/AppContainer.kt).
+- **Decoupled ViewModels from Framework Imports ([`DashboardViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/dashboard/DashboardViewModel.kt), [`ZoneEditorViewModel.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/ui/zone/ZoneEditorViewModel.kt)):**
+  - Injected `fontRepository: FontRepository` into `DashboardViewModel` and updated `importCustomFont(uriString: String)`.
+  - Completely eliminated `android.content.Context` and `android.net.Uri` framework imports from `DashboardViewModel.kt` and `ZoneEditorViewModel.kt`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).

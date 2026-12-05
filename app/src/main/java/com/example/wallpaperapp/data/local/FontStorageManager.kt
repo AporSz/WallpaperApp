@@ -4,14 +4,18 @@ import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
 import android.util.Log
+import com.example.wallpaperapp.domain.repository.FontRepository
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
-class FontStorageManager(private val context: Context) {
+class FontStorageManager(
+    private val context: Context
+) : FontRepository {
 
-    fun saveCustomFont(uri: Uri): String? {
+    override suspend fun saveCustomFont(uriString: String): String? {
         return try {
+            val uri = Uri.parse(uriString)
             val fontsDir = File(context.filesDir, "fonts").apply { if (!exists()) mkdirs() }
             val fileName = "custom_font_${UUID.randomUUID()}.ttf"
             val destFile = File(fontsDir, fileName)

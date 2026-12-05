@@ -98,7 +98,7 @@ fun DashboardScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            viewModel.importCustomFont(context, uri)
+            viewModel.importCustomFont(uri.toString())
         }
     }
 
