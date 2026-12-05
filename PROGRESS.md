@@ -614,3 +614,17 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).
+
+---
+
+## Fix Issue #62: Enforce Clean Architecture Dependency Inversion in `RotateWallpaperUseCase`
+
+### Implementation Summary
+- **Decoupled Domain from Data Layer ([`RotateWallpaperUseCase.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCase.kt)):**
+  - Removed `com.example.wallpaperapp.data.engine.ShuffleBagEngine` import and default parameter value from `RotateWallpaperUseCase.kt`.
+  - Enforced strict Clean Architecture dependency inversion: `RotateWallpaperUseCase` depends strictly on domain abstractions (`ShuffleEngine<T>`).
+- **Injected Dependency in DI & Tests ([`AppContainer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/di/AppContainer.kt), [`RotateWallpaperUseCaseTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCaseTest.kt), [`DashboardViewModelTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/ui/dashboard/DashboardViewModelTest.kt)):**
+  - Injected `fontShuffleEngine` explicitly in `AppContainer.kt`, `RotateWallpaperUseCaseTest.kt`, and `DashboardViewModelTest.kt`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).

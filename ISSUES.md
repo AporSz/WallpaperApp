@@ -735,6 +735,8 @@ Add Robolectric/instrumented tests for `CanvasWallpaperRenderer`, `QuoteTextCanv
 
 ### 62. `RotateWallpaperUseCase` imports concrete `ShuffleBagEngine` from the `data` layer
 
+> **Status:** ✅ Resolved — Removed `ShuffleBagEngine` import and default parameter from `RotateWallpaperUseCase.kt`, enforcing strict Clean Architecture dependency inversion for `domain` components.
+
 **File:** `domain/usecase/RotateWallpaperUseCase.kt` (lines 4, 28)
 
 **Evidence:**

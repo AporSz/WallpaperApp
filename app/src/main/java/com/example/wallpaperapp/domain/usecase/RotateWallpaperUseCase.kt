@@ -1,7 +1,6 @@
 package com.example.wallpaperapp.domain.usecase
 
 import android.graphics.Bitmap
-import com.example.wallpaperapp.data.engine.ShuffleBagEngine
 import com.example.wallpaperapp.domain.applier.WallpaperApplier
 import com.example.wallpaperapp.domain.engine.RenderResult
 import com.example.wallpaperapp.domain.engine.ShuffleEngine
@@ -26,7 +25,7 @@ class RotateWallpaperUseCase(
     private val imageShuffleEngine: ShuffleEngine<WallpaperImage>,
     private val wallpaperRenderer: WallpaperRenderer<Any, Bitmap>,
     private val wallpaperApplier: WallpaperApplier<Bitmap>,
-    private val fontShuffleEngine: ShuffleEngine<QuoteFont> = ShuffleBagEngine(),
+    private val fontShuffleEngine: ShuffleEngine<QuoteFont>,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
 

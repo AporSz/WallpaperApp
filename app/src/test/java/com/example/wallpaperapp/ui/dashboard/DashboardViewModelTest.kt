@@ -12,6 +12,7 @@ import com.example.wallpaperapp.domain.model.ImportSummary
 import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
 import com.example.wallpaperapp.domain.model.NormalizedRect
 import com.example.wallpaperapp.domain.model.Quote
+import com.example.wallpaperapp.domain.model.QuoteFont
 import com.example.wallpaperapp.domain.model.RenderConfig
 import com.example.wallpaperapp.domain.model.ScheduleConfig
 import com.example.wallpaperapp.domain.model.TextColorScheme
@@ -184,6 +185,7 @@ class DashboardViewModelTest {
             imageShuffleEngine = FakeShuffleEngine<WallpaperImage>(),
             wallpaperRenderer = FakeWallpaperRenderer(),
             wallpaperApplier = FakeWallpaperApplier(),
+            fontShuffleEngine = FakeShuffleEngine<QuoteFont>(),
             dispatcher = testDispatcher
         )
 

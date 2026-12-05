@@ -201,7 +201,8 @@ class RotateWallpaperUseCaseTest {
             quoteShuffleEngine = ShuffleBagEngine(),
             imageShuffleEngine = ShuffleBagEngine(),
             wallpaperRenderer = renderer,
-            wallpaperApplier = applier
+            wallpaperApplier = applier,
+            fontShuffleEngine = ShuffleBagEngine()
         )
     }
 
