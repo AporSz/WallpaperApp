@@ -64,4 +64,21 @@ class ZipLibraryBackupRepositoryTest {
         assertEquals("Steve Jobs", q2.author)
         assertTrue(q2.showQuotationMarks)
     }
+
+    @Test
+    fun jsonBackupHelper_serializeAndParse_handlesSpecialCharacters() {
+        val specialQuote = Quote(
+            id = "spec_1",
+            text = "Line 1\nLine 2 with \"quotes\" & 'slashes' \\ /",
+            author = "Test Author",
+            showQuotationMarks = true
+        )
+
+        val jsonString = JsonBackupHelper.serializeQuotes(listOf(specialQuote))
+        val parsed = JsonBackupHelper.parseQuotes(jsonString)
+
+        assertEquals(1, parsed.size)
+        assertEquals(specialQuote.text, parsed[0].text)
+        assertEquals(specialQuote.author, parsed[0].author)
+    }
 }

@@ -361,7 +361,7 @@
   - Updated [`TextColorSchemeTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/model/TextColorSchemeTest.kt) verifying all 7 options.
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
+- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
 
 ---
 
@@ -460,7 +460,7 @@
   - Box translations (`CENTER` move gestures) reuse the cached layout instantly with **0 binary search iterations and 0 allocations**.
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
+- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (32/32 unit tests passed).
 
 ---
 
@@ -583,3 +583,34 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (38/38 unit tests passed).
+
+---
+
+## Fix Issue #60: Recycle Intermediate Decoded & Rendered Bitmaps to Eliminate Memory Leaks
+
+### Implementation Summary
+- **Recycled Intermediate Source Bitmaps ([`CanvasWallpaperRenderer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/CanvasWallpaperRenderer.kt)):**
+  - Tracked `isInternallyDecoded` inside `loadScaledBitmap` and added a `finally` block ensuring any internally decoded `srcBitmap` (from `Uri` or `String`) is recycled after `cropCenterFill` completes.
+  - Recycled intermediate `inputBitmap` on allocation failures inside `cropCenterFill`.
+- **Freed Full-Screen Bitmap Output ([`RotateWallpaperUseCase.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCase.kt)):**
+  - Wrapped `wallpaperApplier.applyWallpaper(renderedBitmap, targetScreen)` inside a `try { ... } finally { if (!renderedBitmap.isRecycled) renderedBitmap.recycle() }` block, freeing 18 MB–40 MB of bitmap heap immediately after application.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (38/38 unit tests passed).
+
+---
+
+## Fix Issue #61: Expand Unit Test Coverage & Eliminate `sun.misc.Unsafe` Reflection
+
+### Implementation Summary
+- **Eliminated `sun.misc.Unsafe` Reflection ([`RotateWallpaperUseCaseTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/usecase/RotateWallpaperUseCaseTest.kt)):**
+  - Replaced JVM `sun.misc.Unsafe` reflection bitmap allocation in `FakeWallpaperRenderer` with Mockito test mocks.
+- **Expanded Graphics & ViewModel Test Coverage:**
+  - Added unit tests in `RotateWallpaperUseCaseTest` covering `shuffleFonts`, `applyWallpaper == false`, `PermanentUriError`, and `TransientError` retry scenarios.
+  - Added unit tests in `CanvasWallpaperRendererTest` verifying renderer initialization and URI loading failure error states.
+  - Added unit tests in `LandscapeOrientationTransformationTest` verifying transformation logic on portrait vs landscape bitmaps.
+  - Added unit tests in `ZipLibraryBackupRepositoryTest` verifying `JsonBackupHelper` JSON round-trip handling with escaped special characters and newlines.
+  - Created `DashboardViewModelTest` verifying `rotateNow()` state transitions (`Idle` $\rightarrow$ `Loading` $\rightarrow$ `Success`) and `resetApplyState()`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).

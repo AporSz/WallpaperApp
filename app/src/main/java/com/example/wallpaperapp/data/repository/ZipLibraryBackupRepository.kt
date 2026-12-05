@@ -11,14 +11,13 @@ import com.example.wallpaperapp.domain.model.WallpaperImage
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.LibraryBackupRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.UUID
@@ -29,90 +28,83 @@ import java.util.zip.ZipOutputStream
 class ZipLibraryBackupRepository(
     private val context: Context,
     private val quoteRepository: QuoteRepository,
-    private val imageRepository: ImageRepository,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val imageRepository: ImageRepository
 ) : LibraryBackupRepository {
 
     override suspend fun exportLibrary(
         destinationUriString: String,
         scope: BackupScope
-    ): Result<ExportSummary> = withContext(ioDispatcher) {
+    ): Result<ExportSummary> = withContext(Dispatchers.IO) {
         try {
-            val destUri = Uri.parse(destinationUriString)
-            val outputStream = context.contentResolver.openOutputStream(destUri)
-                ?: return@withContext Result.failure(IllegalStateException("Cannot open output stream for URI: $destinationUriString"))
+            val destinationUri = Uri.parse(destinationUriString)
+            val outputStream = context.contentResolver.openOutputStream(destinationUri)
+                ?: return@withContext Result.failure(IllegalStateException("Unable to open output stream for destination: $destinationUriString"))
 
-            var exportedQuotes = 0
-            var exportedImages = 0
-            var skippedImages = 0
+            var exportedQuotesCount = 0
+            var exportedImagesCount = 0
+            var skippedImagesCount = 0
 
-            ZipOutputStream(BufferedOutputStream(outputStream)).use { zipOut ->
-
-                // 1. Export Quotes if scope is QUOTES_ONLY or BOTH
-                if (scope == BackupScope.QUOTES_ONLY || scope == BackupScope.BOTH) {
-                    val quotes = quoteRepository.getAllQuotes()
-                    val quotesJson = JsonBackupHelper.serializeQuotes(quotes)
-                    val quotesBytes = quotesJson.toByteArray(Charsets.UTF_8)
-
-                    val quoteEntry = ZipEntry("quotes.json")
-                    zipOut.putNextEntry(quoteEntry)
-                    zipOut.write(quotesBytes)
-                    zipOut.closeEntry()
-                    exportedQuotes = quotes.size
+            ZipOutputStream(outputStream).use { zipOut ->
+                // 1. Export Quotes to quotes.json if scope allows
+                if (scope == BackupScope.BOTH || scope == BackupScope.QUOTES_ONLY) {
+                    val allQuotes = quoteRepository.getAllQuotes()
+                    if (allQuotes.isNotEmpty()) {
+                        val jsonString = JsonBackupHelper.serializeQuotes(allQuotes)
+                        val quoteEntry = ZipEntry("quotes.json")
+                        zipOut.putNextEntry(quoteEntry)
+                        zipOut.write(jsonString.toByteArray(Charsets.UTF_8))
+                        zipOut.closeEntry()
+                        exportedQuotesCount = allQuotes.size
+                    }
                 }
 
-                // 2. Export Images if scope is IMAGES_ONLY or BOTH
-                if (scope == BackupScope.IMAGES_ONLY || scope == BackupScope.BOTH) {
-                    val images = imageRepository.getAllImages()
-                    for ((index, image) in images.withIndex()) {
-                        val imageUri = try {
-                            Uri.parse(image.uri)
+                // 2. Export Wallpaper Images if scope allows
+                if (scope == BackupScope.BOTH || scope == BackupScope.IMAGES_ONLY) {
+                    val allImages = imageRepository.getAllImages()
+                    for ((index, image) in allImages.withIndex()) {
+                        val imageUri = Uri.parse(image.uri)
+                        var inputStream: InputStream? = null
+                        try {
+                            inputStream = context.contentResolver.openInputStream(imageUri)
+                                ?: if (imageUri.scheme == "file" && imageUri.path != null) {
+                                    val file = File(imageUri.path!!)
+                                    if (file.exists()) FileInputStream(file) else null
+                                } else null
+
+                            if (inputStream != null) {
+                                val ext = when {
+                                    image.uri.contains(".png", ignoreCase = true) -> "png"
+                                    image.uri.contains(".webp", ignoreCase = true) -> "webp"
+                                    else -> "jpg"
+                                }
+                                val entryName = "images/image_${index + 1}_${image.id}.$ext"
+                                val imageEntry = ZipEntry(entryName)
+                                zipOut.putNextEntry(imageEntry)
+                                inputStream.copyTo(zipOut)
+                                zipOut.closeEntry()
+                                exportedImagesCount++
+                            } else {
+                                skippedImagesCount++
+                            }
                         } catch (e: Exception) {
-                            skippedImages++
-                            continue
+                            Log.w("ZipLibraryBackup", "Failed to stream image ${image.id} into zip archive", e)
+                            skippedImagesCount++
+                        } finally {
+                            try { inputStream?.close() } catch (_: Exception) {}
                         }
-
-                        val inputStream: InputStream? = try {
-                            context.contentResolver.openInputStream(imageUri)
-                        } catch (e: Exception) {
-                            Log.w("ZipLibraryBackup", "Failed to open input stream for image: ${image.uri}", e)
-                            null
-                        }
-
-                        if (inputStream == null) {
-                            skippedImages++
-                            continue
-                        }
-
-                        val ext = when {
-                            image.uri.contains(".png", ignoreCase = true) -> "png"
-                            image.uri.contains(".webp", ignoreCase = true) -> "webp"
-                            else -> "jpg"
-                        }
-
-                        val entryName = "images/image_${index + 1}_${image.id}.$ext"
-                        val imageEntry = ZipEntry(entryName)
-                        zipOut.putNextEntry(imageEntry)
-
-                        inputStream.use { input ->
-                            input.copyTo(zipOut, bufferSize = 8192)
-                        }
-
-                        zipOut.closeEntry()
-                        exportedImages++
                     }
                 }
             }
 
             Result.success(
                 ExportSummary(
-                    exportedQuotesCount = exportedQuotes,
-                    exportedImagesCount = exportedImages,
-                    skippedImagesCount = skippedImages
+                    exportedQuotesCount = exportedQuotesCount,
+                    exportedImagesCount = exportedImagesCount,
+                    skippedImagesCount = skippedImagesCount
                 )
             )
         } catch (e: Exception) {
-            Log.e("ZipLibraryBackup", "Export failed for URI: $destinationUriString", e)
+            Log.e("ZipLibraryBackup", "Export failed for destination: $destinationUriString", e)
             Result.failure(e)
         }
     }
@@ -120,92 +112,76 @@ class ZipLibraryBackupRepository(
     override suspend fun importLibrary(
         sourceUriString: String,
         scope: BackupScope
-    ): Result<ImportSummary> = withContext(ioDispatcher) {
+    ): Result<ImportSummary> = withContext(Dispatchers.IO) {
         try {
             val sourceUri = Uri.parse(sourceUriString)
             val inputStream = context.contentResolver.openInputStream(sourceUri)
-                ?: return@withContext Result.failure(IllegalStateException("Cannot open input stream for URI: $sourceUriString"))
+                ?: return@withContext Result.failure(IllegalStateException("Unable to open input stream for source: $sourceUriString"))
 
             var importedQuotesCount = 0
             var skippedDuplicateQuotesCount = 0
             var importedImagesCount = 0
             var skippedImagesCount = 0
 
-            val importedImagesDir = File(context.filesDir, "imported_images").apply {
+            val destDir = File(context.filesDir, "imported_images").apply {
                 if (!exists()) mkdirs()
             }
 
-            val newImages = mutableListOf<WallpaperImage>()
+            ZipInputStream(inputStream).use { zipIn ->
+                var entry: ZipEntry? = zipIn.nextEntry
+                while (entry != null) {
+                    val entryName = entry.name
 
-            ZipInputStream(BufferedInputStream(inputStream)).use { zipIn ->
-                while (true) {
-                    val entry = zipIn.nextEntry ?: break
-                    val name = entry.name
+                    // Protect against Zip Slip vulnerabilities
+                    if (!entry.isDirectory && !entryName.contains("..")) {
+                        if ((scope == BackupScope.BOTH || scope == BackupScope.QUOTES_ONLY) && entryName == "quotes.json") {
+                            val baos = ByteArrayOutputStream()
+                            zipIn.copyTo(baos)
+                            val jsonString = baos.toString("UTF-8")
+                            val parsedQuotes = JsonBackupHelper.parseQuotes(jsonString)
 
-                    // Zip Slip Path Traversal Protection
-                    if (name.contains("..") || name.startsWith("/")) {
-                        zipIn.closeEntry()
-                        continue
-                    }
+                            val existingQuotes = quoteRepository.getAllQuotes()
+                            val existingKeys = existingQuotes.map { "${it.text.trim()}_${it.author?.trim()}" }.toSet()
 
-                    if (name == "quotes.json" && (scope == BackupScope.QUOTES_ONLY || scope == BackupScope.BOTH)) {
-                        val baos = ByteArrayOutputStream()
-                        zipIn.copyTo(baos, bufferSize = 8192)
-                        val jsonString = baos.toString(Charsets.UTF_8.name())
-
-                        val parsedQuotes = JsonBackupHelper.parseQuotes(jsonString)
-                        val existingQuotes = quoteRepository.getAllQuotes()
-                        val existingKeys = existingQuotes.map {
-                            it.text.trim().lowercase() to (it.author?.trim()?.lowercase() ?: "")
-                        }.toSet()
-
-                        val newQuotes = mutableListOf<Quote>()
-                        for (q in parsedQuotes) {
-                            val key = q.text.trim().lowercase() to (q.author?.trim()?.lowercase() ?: "")
-                            if (existingKeys.contains(key)) {
-                                skippedDuplicateQuotesCount++
-                            } else {
-                                newQuotes.add(q)
-                            }
-                        }
-
-                        if (newQuotes.isNotEmpty()) {
-                            quoteRepository.addQuotes(newQuotes)
-                            importedQuotesCount = newQuotes.size
-                        }
-                    } else if (name.startsWith("images/") && !entry.isDirectory && (scope == BackupScope.IMAGES_ONLY || scope == BackupScope.BOTH)) {
-                        val ext = when {
-                            name.endsWith(".png", ignoreCase = true) -> "png"
-                            name.endsWith(".webp", ignoreCase = true) -> "webp"
-                            else -> "jpg"
-                        }
-
-                        val destFile = File(importedImagesDir, "imported_${UUID.randomUUID()}.$ext")
-                        try {
-                            FileOutputStream(destFile).use { out ->
-                                zipIn.copyTo(out, bufferSize = 8192)
+                            val newQuotes = mutableListOf<Quote>()
+                            for (q in parsedQuotes) {
+                                val key = "${q.text.trim()}_${q.author?.trim()}"
+                                if (existingKeys.contains(key)) {
+                                    skippedDuplicateQuotesCount++
+                                } else {
+                                    newQuotes.add(q)
+                                }
                             }
 
-                            val newImage = WallpaperImage(
-                                id = UUID.randomUUID().toString(),
-                                uri = Uri.fromFile(destFile).toString()
-                            )
-
-                            newImages.add(newImage)
-                            importedImagesCount++
-                        } catch (e: Exception) {
-                            Log.e("ZipLibraryBackup", "Failed to extract image entry: $name", e)
-                            if (destFile.exists()) destFile.delete()
-                            skippedImagesCount++
+                            if (newQuotes.isNotEmpty()) {
+                                quoteRepository.addQuotes(newQuotes)
+                                importedQuotesCount += newQuotes.size
+                            }
+                        } else if ((scope == BackupScope.BOTH || scope == BackupScope.IMAGES_ONLY) && entryName.startsWith("images/")) {
+                            val fileName = File(entryName).name
+                            if (fileName.isNotBlank()) {
+                                val destFile = File(destDir, "imported_${UUID.randomUUID()}_$fileName")
+                                try {
+                                    FileOutputStream(destFile).use { fileOut ->
+                                        zipIn.copyTo(fileOut)
+                                    }
+                                    val imageUriString = Uri.fromFile(destFile).toString()
+                                    val newImage = WallpaperImage(
+                                        id = UUID.randomUUID().toString(),
+                                        uri = imageUriString
+                                    )
+                                    imageRepository.addImage(newImage)
+                                    importedImagesCount++
+                                } catch (e: Exception) {
+                                    Log.e("ZipLibraryBackup", "Failed to extract image entry: $entryName", e)
+                                    skippedImagesCount++
+                                }
+                            }
                         }
                     }
-
                     zipIn.closeEntry()
+                    entry = zipIn.nextEntry
                 }
-            }
-
-            if (newImages.isNotEmpty()) {
-                imageRepository.addImages(newImages)
             }
 
             Result.success(
@@ -226,24 +202,21 @@ class ZipLibraryBackupRepository(
 object JsonBackupHelper {
 
     fun serializeQuotes(quotes: List<Quote>): String {
-        val sb = StringBuilder()
-        sb.append("[\n")
-        for ((i, q) in quotes.withIndex()) {
-            sb.append("  {\n")
-            sb.append("    \"id\": \"${escapeJson(q.id)}\",\n")
-            sb.append("    \"text\": \"${escapeJson(q.text)}\",\n")
-            if (q.author != null) {
-                sb.append("    \"author\": \"${escapeJson(q.author)}\",\n")
-            } else {
-                sb.append("    \"author\": null,\n")
+        val jsonArray = JSONArray()
+        for (q in quotes) {
+            val obj = JSONObject().apply {
+                put("id", q.id)
+                put("text", q.text)
+                if (q.author != null) {
+                    put("author", q.author)
+                } else {
+                    put("author", JSONObject.NULL)
+                }
+                put("showQuotationMarks", q.showQuotationMarks)
             }
-            sb.append("    \"showQuotationMarks\": ${q.showQuotationMarks}\n")
-            sb.append("  }")
-            if (i < quotes.size - 1) sb.append(",")
-            sb.append("\n")
+            jsonArray.put(obj)
         }
-        sb.append("]")
-        return sb.toString()
+        return jsonArray.toString(2)
     }
 
     fun parseQuotes(jsonString: String): List<Quote> {
@@ -259,51 +232,9 @@ object JsonBackupHelper {
                 val showQuotationMarks = if (obj.has("showQuotationMarks")) obj.optBoolean("showQuotationMarks", true) else true
                 list.add(Quote(id = id, text = text, author = author, showQuotationMarks = showQuotationMarks))
             }
-        } catch (e: Exception) {
-            list.addAll(parseQuotesFallback(jsonString))
-        }
-        if (list.isEmpty() && jsonString.contains("\"text\"")) {
-            list.addAll(parseQuotesFallback(jsonString))
+        } catch (_: Exception) {
+            // Unparseable JSON
         }
         return list
-    }
-
-    private fun parseQuotesFallback(jsonString: String): List<Quote> {
-        val list = mutableListOf<Quote>()
-        val blocks = jsonString.split("}")
-        for (block in blocks) {
-            if (!block.contains("\"text\"")) continue
-            val textMatch = Regex("\"text\"\\s*:\\s*\"(.*?)\"").find(block)
-            val text = textMatch?.groupValues?.get(1)?.let { unescapeJson(it) } ?: continue
-            if (text.isBlank()) continue
-
-            val idMatch = Regex("\"id\"\\s*:\\s*\"(.*?)\"").find(block)
-            val id = idMatch?.groupValues?.get(1) ?: UUID.randomUUID().toString()
-
-            val authorMatch = Regex("\"author\"\\s*:\\s*\"(.*?)\"").find(block)
-            val author = authorMatch?.groupValues?.get(1)?.let { unescapeJson(it) }
-
-            val showQuotesMatch = Regex("\"showQuotationMarks\"\\s*:\\s*(true|false)").find(block)
-            val showQuotationMarks = showQuotesMatch?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: true
-
-            list.add(Quote(id = id, text = text, author = author, showQuotationMarks = showQuotationMarks))
-        }
-        return list
-    }
-
-    private fun escapeJson(str: String): String {
-        return str.replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-            .replace("\t", "\\t")
-    }
-
-    private fun unescapeJson(str: String): String {
-        return str.replace("\\\"", "\"")
-            .replace("\\n", "\n")
-            .replace("\\r", "\r")
-            .replace("\\t", "\t")
-            .replace("\\\\", "\\")
     }
 }

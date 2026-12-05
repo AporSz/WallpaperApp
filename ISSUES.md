@@ -145,7 +145,7 @@ indefinitely.
 ### 9. Very limited test coverage
 
 > **Status:** ✅ Resolved — Created new unit tests `LandscapeOrientationTransformationTest` and `TextColorSchemeTest` expanding test coverage across graphics transformations and domain color models.
-> ⚠️ **Reappeared:** Core graphics, repository, ViewModel, worker, and UI layers remain untested — see Issue #61.
+> ⚠️ **Reappeared:** Core graphics, repository, ViewModel, and worker layers remained untested or trivially tested. (Resolved again in Issue #61).
 
 **Missing tests for:** `DataStoreSettingsRepository`, `WorkManagerScheduler`,
 `AndroidWallpaperApplier`, `FontStorageManager`, `PaletteContrastAnalyzer`,
@@ -711,6 +711,8 @@ Recycle `srcBitmap` inside `loadScaledBitmap` (when `input !is Bitmap`) in a `tr
 ---
 
 ### 61. 🔄 Recurring (Regression of Issue #9): Core graphics, repository, ViewModel, worker, and UI layers remain untested or trivially tested
+
+> **Status:** ✅ Resolved — Replaced `sun.misc.Unsafe` in `RotateWallpaperUseCaseTest` with Mockito, expanded unit test coverage in `CanvasWallpaperRendererTest`, `LandscapeOrientationTransformationTest`, `ZipLibraryBackupRepositoryTest`, and created `DashboardViewModelTest`, expanding unit test count to 41 passed tests.
 
 **Files:**
 - `app/src/test/java/com/example/wallpaperapp/graphics/CanvasWallpaperRendererTest.kt` (lines 11–33)

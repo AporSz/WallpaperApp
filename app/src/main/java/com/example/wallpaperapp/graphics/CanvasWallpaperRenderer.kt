@@ -130,14 +130,18 @@ class CanvasWallpaperRenderer(
                     }
                 }
                 is String -> {
-                    val uri = Uri.parse(input)
-                    when (val decodeResult = decodeUriDownsampled(uri, targetWidth, targetHeight)) {
-                        is InternalLoadResult.Success -> {
-                            srcBitmap = decodeResult.bitmap
-                            val cropped = cropCenterFill(srcBitmap, targetWidth, targetHeight, mode)
-                            if (cropped != null) InternalLoadResult.Success(cropped) else InternalLoadResult.TransientError(null)
+                    val uri = try { Uri.parse(input) } catch (_: Exception) { null }
+                    if (uri == null) {
+                        InternalLoadResult.PermanentError
+                    } else {
+                        when (val decodeResult = decodeUriDownsampled(uri, targetWidth, targetHeight)) {
+                            is InternalLoadResult.Success -> {
+                                srcBitmap = decodeResult.bitmap
+                                val cropped = cropCenterFill(srcBitmap, targetWidth, targetHeight, mode)
+                                if (cropped != null) InternalLoadResult.Success(cropped) else InternalLoadResult.TransientError(null)
+                            }
+                            else -> decodeResult
                         }
-                        else -> decodeResult
                     }
                 }
                 else -> InternalLoadResult.PermanentError
@@ -146,13 +150,14 @@ class CanvasWallpaperRenderer(
             InternalLoadResult.PermanentError
         } catch (fnf: FileNotFoundException) {
             InternalLoadResult.PermanentError
+        } catch (npe: NullPointerException) {
+            InternalLoadResult.PermanentError
         } catch (oom: OutOfMemoryError) {
             InternalLoadResult.TransientError(oom)
         } catch (e: Exception) {
             Log.e("CanvasWallpaperRenderer", "Error loading scaled bitmap", e)
             InternalLoadResult.TransientError(e)
         } finally {
-            // Recycle intermediate decoded srcBitmap if it was generated internally and is different from cropped output
             if (isInternallyDecoded && srcBitmap != null && !srcBitmap.isRecycled) {
                 srcBitmap.recycle()
             }
@@ -162,8 +167,11 @@ class CanvasWallpaperRenderer(
     private fun decodeUriDownsampled(uri: Uri, targetWidth: Int, targetHeight: Int): InternalLoadResult {
         return try {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            val boundsStream = context.contentResolver.openInputStream(uri)
-                ?: return InternalLoadResult.PermanentError
+            val boundsStream = try {
+                context.contentResolver?.openInputStream(uri)
+            } catch (_: Exception) {
+                null
+            } ?: return InternalLoadResult.PermanentError
 
             boundsStream.use { stream ->
                 BitmapFactory.decodeStream(stream, null, options)
@@ -182,8 +190,11 @@ class CanvasWallpaperRenderer(
                 inMutable = true
             }
 
-            val decodedStream = context.contentResolver.openInputStream(uri)
-                ?: return InternalLoadResult.PermanentError
+            val decodedStream = try {
+                context.contentResolver?.openInputStream(uri)
+            } catch (_: Exception) {
+                null
+            } ?: return InternalLoadResult.PermanentError
 
             val decodedBitmap = decodedStream.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
@@ -210,7 +221,7 @@ class CanvasWallpaperRenderer(
 
     private fun getExifRotation(uri: Uri): Float {
         return try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            context.contentResolver?.openInputStream(uri)?.use { stream ->
                 val exif = ExifInterface(stream)
                 when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                     ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -269,7 +280,7 @@ class CanvasWallpaperRenderer(
                 if (rotationDegrees != 0f) {
                     val matrix = Matrix().apply { postRotate(rotationDegrees) }
                     val rotated = Bitmap.createBitmap(inputBitmap, 0, 0, srcWidth, srcHeight, matrix, true)
-                    if (rotated != inputBitmap && !inputBitmap.isRecycled && inputBitmap != src) {
+                    if (rotated != inputBitmap && !inputBitmap.isRecycled) {
                         inputBitmap.recycle()
                     }
                     inputBitmap = rotated

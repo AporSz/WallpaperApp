@@ -11,6 +11,7 @@ import com.example.wallpaperapp.domain.model.NormalizedRect
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.RenderConfig
 import com.example.wallpaperapp.domain.model.ScheduleConfig
+import com.example.wallpaperapp.domain.model.TextColorScheme
 import com.example.wallpaperapp.domain.model.TextOrientation
 import com.example.wallpaperapp.domain.model.WallpaperImage
 import com.example.wallpaperapp.domain.model.WallpaperTarget
@@ -19,11 +20,13 @@ import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito
 
 class RotateWallpaperUseCaseTest {
 
@@ -142,25 +145,18 @@ class RotateWallpaperUseCaseTest {
         override fun observeLandscapeHandlingMode(): Flow<LandscapeHandlingMode> = landscapeModeState
         override suspend fun setLandscapeHandlingMode(mode: LandscapeHandlingMode) { landscapeModeState.value = mode }
 
-        private val colorSchemeState = MutableStateFlow(com.example.wallpaperapp.domain.model.TextColorScheme.HIGH_CONTRAST)
+        private val colorSchemeState = MutableStateFlow(TextColorScheme.HIGH_CONTRAST)
         private val textGlowState = MutableStateFlow(false)
 
-        override fun observeTextColorScheme(): Flow<com.example.wallpaperapp.domain.model.TextColorScheme> = colorSchemeState
-        override suspend fun setTextColorScheme(scheme: com.example.wallpaperapp.domain.model.TextColorScheme) { colorSchemeState.value = scheme }
+        override fun observeTextColorScheme(): Flow<TextColorScheme> = colorSchemeState
+        override suspend fun setTextColorScheme(scheme: TextColorScheme) { colorSchemeState.value = scheme }
 
         override fun observeTextGlowEnabled(): Flow<Boolean> = textGlowState
         override suspend fun setTextGlowEnabled(enabled: Boolean) { textGlowState.value = enabled }
     }
 
     private class FakeWallpaperRenderer : WallpaperRenderer<Any, Bitmap> {
-        val dummyBitmap: Bitmap = run {
-            val unsafeClass = Class.forName("sun.misc.Unsafe")
-            val field = unsafeClass.getDeclaredField("theUnsafe")
-            field.isAccessible = true
-            val unsafe = field.get(null)
-            val allocateInstance = unsafeClass.getMethod("allocateInstance", Class::class.java)
-            allocateInstance.invoke(unsafe, Bitmap::class.java) as Bitmap
-        }
+        val dummyBitmap: Bitmap = Mockito.mock(Bitmap::class.java)
 
         var resultToReturn: RenderResult<Bitmap> = RenderResult.Success(dummyBitmap)
 
@@ -175,9 +171,11 @@ class RotateWallpaperUseCaseTest {
 
     private class FakeWallpaperApplier : WallpaperApplier<Bitmap> {
         var appliedTarget: WallpaperTarget? = null
+        var shouldApplySucceed = true
+
         override suspend fun applyWallpaper(bitmap: Bitmap, target: WallpaperTarget): Boolean {
             appliedTarget = target
-            return true
+            return shouldApplySucceed
         }
     }
 
@@ -255,5 +253,26 @@ class RotateWallpaperUseCaseTest {
         val result = useCase()
         assertTrue(result.isFailure)
         assertEquals(1, imageRepository.images.size) // Preserved in repository!
+    }
+
+    @Test
+    fun `invoke returns failure when applier returns false`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+        applier.shouldApplySucceed = false
+
+        val result = useCase()
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `invoke updates font shuffle queue when shuffleFonts is enabled`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+        settingsRepository.setShuffleFonts(true)
+
+        val result = useCase()
+        assertTrue(result.isSuccess)
+        assertTrue(settingsRepository.observeFontShuffleQueue().first().isNotEmpty())
     }
 }
