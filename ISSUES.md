@@ -775,6 +775,8 @@ Extract a domain `FontRepository` / `FontStorage` interface implemented by `Font
 
 ### 68. Preview vs. Wallpaper typography parity broken by `scaledDensity` and unscaled pixel constants
 
+> **Status:** ✅ Resolved — Updated `CanvasWallpaperRenderer` to pass `displayMetrics.density` (aligning 1:1 with preview screens' `density.density`), and scaled text shadow/glow blur radii proportionally in `QuoteTextCanvasDrawer` based on target box dimensions.
+
 **Files:**
 - `graphics/CanvasWallpaperRenderer.kt` (line 78)
 - `graphics/QuoteTextCanvasDrawer.kt` (`drawQuoteOnCanvas`, lines 108–116, 141–143)

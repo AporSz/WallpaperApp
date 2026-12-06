@@ -84,7 +84,7 @@ class CanvasWallpaperRenderer(
                 isItalic = config.isItalic,
                 textColorArgb = contrastResult.textColorArgb,
                 shadowColorArgb = contrastResult.shadowColorArgb,
-                scaledDensity = displayMetrics.scaledDensity,
+                scaledDensity = displayMetrics.density,
                 textGlowEnabled = config.textGlowEnabled
             )
 

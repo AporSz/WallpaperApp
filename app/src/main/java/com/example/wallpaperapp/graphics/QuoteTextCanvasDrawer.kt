@@ -104,13 +104,15 @@ object QuoteTextCanvasDrawer {
         val boxWidthPx = (rightPx - leftPx).toInt().coerceAtLeast(50)
         val boxHeightPx = (bottomPx - topPx).toInt().coerceAtLeast(50)
 
+        val scaleFactor = (minOf(boxWidthPx, boxHeightPx) / 500f).coerceIn(0.5f, 4.0f)
+
         val resolvedTypeface = resolveTypeface(fontId, isBold, isItalic)
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = textColorArgb
             if (textGlowEnabled) {
-                setShadowLayer(22f, 0f, 0f, textColorArgb)
+                setShadowLayer(16f * scaleFactor, 0f, 0f, textColorArgb)
             } else {
-                setShadowLayer(8f, 3f, 3f, shadowColorArgb)
+                setShadowLayer(6f * scaleFactor, 2f * scaleFactor, 2f * scaleFactor, shadowColorArgb)
             }
             typeface = resolvedTypeface
         }

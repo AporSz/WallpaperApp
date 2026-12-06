@@ -643,3 +643,16 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).
+
+---
+
+## Fix Issue #68: Align Typography Scaling & Proportional Shadow/Glow Radii Across Previews & Renderer
+
+### Implementation Summary
+- **1:1 Density Parity ([`CanvasWallpaperRenderer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/CanvasWallpaperRenderer.kt)):**
+  - Updated `CanvasWallpaperRenderer` to pass `displayMetrics.density` to `QuoteTextCanvasDrawer.drawQuoteOnCanvas`, matching all 4 preview screens' `density.density` 1:1.
+- **Proportional Shadow & Glow Radius ([`QuoteTextCanvasDrawer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/QuoteTextCanvasDrawer.kt)):**
+  - Scaled text shadow and glow blur radii proportionally based on `scaleFactor = (minOf(boxWidthPx, boxHeightPx) / 500f).coerceIn(0.5f, 4.0f)`.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).
