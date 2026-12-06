@@ -12,7 +12,6 @@ import android.text.TextUtils
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
-import android.util.Log
 import android.util.LruCache
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextOrientation
@@ -37,7 +36,7 @@ object QuoteTextCanvasDrawer {
 
     private val layoutCache = LruCache<LayoutCacheKey, StaticLayout>(30)
 
-    fun resolveTypeface(fontId: String, isBold: Boolean, isItalic: Boolean): Typeface {
+    fun resolveTypeface(fontId: String, isBold: Boolean, isItalic: Boolean): Typeface? {
         return try {
             val baseTypeface = when (fontId) {
                 "builtin_sans" -> Typeface.SANS_SERIF
@@ -65,22 +64,26 @@ object QuoteTextCanvasDrawer {
                         Typeface.SANS_SERIF
                     }
                 }
-            }
+            } ?: Typeface.SANS_SERIF
 
-            val styleMask = when {
-                isBold && isItalic -> Typeface.BOLD_ITALIC
-                isBold -> Typeface.BOLD
-                isItalic -> Typeface.ITALIC
+            if (baseTypeface == null) return null
+
+            val userBold = isBold || (baseTypeface.style and Typeface.BOLD != 0)
+            val userItalic = isItalic || (baseTypeface.style and Typeface.ITALIC != 0)
+
+            val combinedStyle = when {
+                userBold && userItalic -> Typeface.BOLD_ITALIC
+                userBold -> Typeface.BOLD
+                userItalic -> Typeface.ITALIC
                 else -> Typeface.NORMAL
             }
 
-            if (styleMask != Typeface.NORMAL) {
-                Typeface.create(baseTypeface, styleMask)
+            if (combinedStyle != baseTypeface.style) {
+                Typeface.create(baseTypeface, combinedStyle) ?: baseTypeface
             } else {
                 baseTypeface
             }
-        } catch (e: Exception) {
-            Log.e("QuoteTextCanvasDrawer", "Error resolving font: $fontId, fallback to SANS_SERIF", e)
+        } catch (_: Throwable) {
             Typeface.SANS_SERIF
         }
     }
@@ -114,7 +117,9 @@ object QuoteTextCanvasDrawer {
             } else {
                 setShadowLayer(6f * scaleFactor, 2f * scaleFactor, 2f * scaleFactor, shadowColorArgb)
             }
-            typeface = resolvedTypeface
+            if (resolvedTypeface != null) {
+                typeface = resolvedTypeface
+            }
         }
 
         val isVertical = orientation != TextOrientation.HORIZONTAL
@@ -271,12 +276,6 @@ object QuoteTextCanvasDrawer {
 
         spannable.setSpan(
             AbsoluteSizeSpan(quoteFontSizePx),
-            0,
-            mainText.length,
-            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
-        spannable.setSpan(
-            StyleSpan(Typeface.BOLD),
             0,
             mainText.length,
             Spannable.SPAN_EXCLUSIVE_EXCLUSIVE

@@ -799,6 +799,8 @@ Derive typography sizing and shadow/glow radii proportionally from the target ca
 
 ### 69. `QuoteTextCanvasDrawer` forces bold on quote body and corrupts style-preset fonts
 
+> **Status:** ✅ Resolved — Removed hardcoded `StyleSpan(Typeface.BOLD)` from `createStaticLayout` in `QuoteTextCanvasDrawer.kt`, and updated `resolveTypeface` to combine base typeface style bits (`baseTypeface.style or userStyle`) so intrinsic bold weights (e.g. `builtin_serif_bold`) and light weights are preserved.
+
 **File:** `graphics/QuoteTextCanvasDrawer.kt` (`resolveTypeface`, lines 40–86; `createStaticLayout`, lines 270–281)
 
 **Evidence:**

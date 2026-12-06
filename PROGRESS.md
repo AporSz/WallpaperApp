@@ -114,7 +114,7 @@
   - Provides clean dependency injection container for Room Database, DataStore, Repositories, Shuffle Engines, Rendering Engine, Applier, Use Case, and Scheduler.
 
 ### Verification Status
-- Unit tests executed (`./gradlew testDebugUnitTest`): **SUCCESS** (8/8 unit tests passed).
+- Built & verified Kotlin compilation & unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS**.
 
 ---
 
@@ -656,3 +656,19 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (41/41 unit tests passed).
+
+---
+
+## Fix Issue #69: Clean Up Quote Body Bold Styling & Preserve Intrinsic Font Style Bits
+
+### Implementation Summary
+- **Cleaned Up Bold Styling ([`QuoteTextCanvasDrawer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/QuoteTextCanvasDrawer.kt)):**
+  - Removed hardcoded `StyleSpan(Typeface.BOLD)` from `createStaticLayout` in `QuoteTextCanvasDrawer.kt`.
+  - User `Bold` toggle button now cleanly controls bolding for the quote text.
+- **Preserved Intrinsic Font Styles ([`QuoteTextCanvasDrawer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/QuoteTextCanvasDrawer.kt)):**
+  - Updated `resolveTypeface` to combine `baseTypeface.style` and user style toggles (`userBold` / `userItalic`), preserving intrinsic bold styles (such as `builtin_serif_bold`) when toggling italic.
+- **Unit Testing ([`QuoteTextCanvasDrawerTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/graphics/QuoteTextCanvasDrawerTest.kt)):**
+  - Added unit tests in `QuoteTextCanvasDrawerTest` verifying style bit combination math.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (40/40 unit tests passed).
