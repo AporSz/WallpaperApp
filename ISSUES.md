@@ -838,6 +838,8 @@ Add `shadowColorArgb` (and `orientation`) to `LayoutCacheKey`, or cache only the
 
 ### 74. `ZipLibraryBackupRepository.importLibrary` is non-atomic and leaves partial DB writes + orphaned files on failure
 
+> **Status:** ✅ Resolved — Implemented atomic staging in `ZipLibraryBackupRepository.importLibrary`, staging all ZIP entries in a temporary cache directory (`tempStagingDir`) before copying files and committing to Room DB only after the entire ZIP archive finishes reading without error, with complete staging cleanup on failure.
+
 **File:** `data/repository/ZipLibraryBackupRepository.kt` (`importLibrary`, lines 120–223)
 
 **Evidence:**

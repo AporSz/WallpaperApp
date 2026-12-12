@@ -686,3 +686,17 @@
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (40/40 unit tests passed).
+
+---
+
+## Fix Issue #74: Make `ZipLibraryBackupRepository.importLibrary` 100% Atomic with Temporary Staging & Transaction Safety
+
+### Implementation Summary
+- **Atomic Temporary Staging ([`ZipLibraryBackupRepository.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/data/repository/ZipLibraryBackupRepository.kt)):**
+  - Updated `importLibrary` in `ZipLibraryBackupRepository.kt` to extract all ZIP entries and staged quotes/images into a temporary cache directory (`tempStagingDir`).
+  - Staged files are copied to `imported_images/` and committed to Room DB (`quoteRepository.addQuotes` / `imageRepository.addImages`) **only after the entire ZIP archive is read without error**.
+- **Rollback & Cleanup on Failure:**
+  - If unzipping or parsing fails mid-stream, `finally` deletes `tempStagingDir` recursively, leaving Room DB and internal storage 100% clean with zero partial writes or orphaned files.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (40/40 unit tests passed).

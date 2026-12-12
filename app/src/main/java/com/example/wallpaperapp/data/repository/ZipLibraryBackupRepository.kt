@@ -113,6 +113,10 @@ class ZipLibraryBackupRepository(
         sourceUriString: String,
         scope: BackupScope
     ): Result<ImportSummary> = withContext(Dispatchers.IO) {
+        val tempStagingDir = File(context.cacheDir, "import_staging_${UUID.randomUUID()}").apply {
+            if (!exists()) mkdirs()
+        }
+
         try {
             val sourceUri = Uri.parse(sourceUriString)
             val inputStream = context.contentResolver.openInputStream(sourceUri)
@@ -123,9 +127,8 @@ class ZipLibraryBackupRepository(
             var importedImagesCount = 0
             var skippedImagesCount = 0
 
-            val destDir = File(context.filesDir, "imported_images").apply {
-                if (!exists()) mkdirs()
-            }
+            val stagedQuotes = mutableListOf<Quote>()
+            val stagedImages = mutableListOf<Pair<Pair<File, File>, WallpaperImage>>()
 
             ZipInputStream(inputStream).use { zipIn ->
                 var entry: ZipEntry? = zipIn.nextEntry
@@ -143,37 +146,34 @@ class ZipLibraryBackupRepository(
                             val existingQuotes = quoteRepository.getAllQuotes()
                             val existingKeys = existingQuotes.map { "${it.text.trim()}_${it.author?.trim()}" }.toSet()
 
-                            val newQuotes = mutableListOf<Quote>()
                             for (q in parsedQuotes) {
                                 val key = "${q.text.trim()}_${q.author?.trim()}"
                                 if (existingKeys.contains(key)) {
                                     skippedDuplicateQuotesCount++
                                 } else {
-                                    newQuotes.add(q)
+                                    stagedQuotes.add(q)
                                 }
-                            }
-
-                            if (newQuotes.isNotEmpty()) {
-                                quoteRepository.addQuotes(newQuotes)
-                                importedQuotesCount += newQuotes.size
                             }
                         } else if ((scope == BackupScope.BOTH || scope == BackupScope.IMAGES_ONLY) && entryName.startsWith("images/")) {
                             val fileName = File(entryName).name
                             if (fileName.isNotBlank()) {
-                                val destFile = File(destDir, "imported_${UUID.randomUUID()}_$fileName")
+                                val tempFile = File(tempStagingDir, "staged_${UUID.randomUUID()}_$fileName")
                                 try {
-                                    FileOutputStream(destFile).use { fileOut ->
+                                    FileOutputStream(tempFile).use { fileOut ->
                                         zipIn.copyTo(fileOut)
                                     }
-                                    val imageUriString = Uri.fromFile(destFile).toString()
-                                    val newImage = WallpaperImage(
-                                        id = UUID.randomUUID().toString(),
-                                        uri = imageUriString
+                                    val imageId = UUID.randomUUID().toString()
+                                    val finalFile = File(
+                                        File(context.filesDir, "imported_images").apply { if (!exists()) mkdirs() },
+                                        "imported_${imageId}_$fileName"
                                     )
-                                    imageRepository.addImage(newImage)
-                                    importedImagesCount++
+                                    val newImage = WallpaperImage(
+                                        id = imageId,
+                                        uri = Uri.fromFile(finalFile).toString()
+                                    )
+                                    stagedImages.add(Pair(Pair(tempFile, finalFile), newImage))
                                 } catch (e: Exception) {
-                                    Log.e("ZipLibraryBackup", "Failed to extract image entry: $entryName", e)
+                                    Log.e("ZipLibraryBackup", "Failed to stage image entry: $entryName", e)
                                     skippedImagesCount++
                                 }
                             }
@@ -182,6 +182,22 @@ class ZipLibraryBackupRepository(
                     zipIn.closeEntry()
                     entry = zipIn.nextEntry
                 }
+            }
+
+            // Once entire ZIP finishes reading cleanly without fatal error, move staged files and commit DB
+            for ((files, _) in stagedImages) {
+                val (tempFile, finalFile) = files
+                tempFile.copyTo(finalFile, overwrite = true)
+            }
+
+            if (stagedQuotes.isNotEmpty()) {
+                quoteRepository.addQuotes(stagedQuotes)
+                importedQuotesCount = stagedQuotes.size
+            }
+
+            if (stagedImages.isNotEmpty()) {
+                imageRepository.addImages(stagedImages.map { it.second })
+                importedImagesCount = stagedImages.size
             }
 
             Result.success(
@@ -195,6 +211,8 @@ class ZipLibraryBackupRepository(
         } catch (e: Exception) {
             Log.e("ZipLibraryBackup", "Import failed for URI: $sourceUriString", e)
             Result.failure(e)
+        } finally {
+            try { tempStagingDir.deleteRecursively() } catch (_: Exception) {}
         }
     }
 }
