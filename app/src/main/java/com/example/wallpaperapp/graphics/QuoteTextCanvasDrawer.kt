@@ -19,7 +19,7 @@ import java.io.File
 
 object QuoteTextCanvasDrawer {
 
-    private data class LayoutCacheKey(
+    private data class FontSizeCacheKey(
         val lineWidthPx: Int,
         val maxHeightPx: Int,
         val quoteId: String,
@@ -29,12 +29,10 @@ object QuoteTextCanvasDrawer {
         val fontId: String,
         val isBold: Boolean,
         val isItalic: Boolean,
-        val textColorArgb: Int,
-        val textGlowEnabled: Boolean,
         val scaledDensity: Float
     )
 
-    private val layoutCache = LruCache<LayoutCacheKey, StaticLayout>(30)
+    private val fontSizeCache = LruCache<FontSizeCacheKey, Float>(50)
 
     fun resolveTypeface(fontId: String, isBold: Boolean, isItalic: Boolean): Typeface? {
         return try {
@@ -126,7 +124,7 @@ object QuoteTextCanvasDrawer {
         val layoutLineWidthPx = if (isVertical) boxHeightPx else boxWidthPx
         val layoutMaxHeightPx = if (isVertical) boxWidthPx else boxHeightPx
 
-        val cacheKey = LayoutCacheKey(
+        val cacheKey = FontSizeCacheKey(
             lineWidthPx = layoutLineWidthPx,
             maxHeightPx = layoutMaxHeightPx,
             quoteId = quote.id,
@@ -136,20 +134,21 @@ object QuoteTextCanvasDrawer {
             fontId = fontId,
             isBold = isBold,
             isItalic = isItalic,
-            textColorArgb = textColorArgb,
-            textGlowEnabled = textGlowEnabled,
             scaledDensity = scaledDensity
         )
 
-        val cachedLayout = layoutCache.get(cacheKey)
-        val optimalLayout = if (cachedLayout != null) {
-            cachedLayout
+        val formattedText = buildFormattedSpannable(quote)
+
+        val cachedSp = fontSizeCache.get(cacheKey)
+        val optimalLayout = if (cachedSp != null) {
+            createStaticLayout(formattedText, textPaint, cachedSp, quote, layoutLineWidthPx, scaledDensity, textColorArgb)
         } else {
             val minFontSp = 10.0f
             val maxFontSp = ((layoutMaxHeightPx / scaledDensity) * 0.75f).coerceIn(12.0f, 150.0f)
 
-            val newlyComputed = findOptimalTextLayout(
+            val optimalSp = findOptimalFontSizeSp(
                 quote = quote,
+                formattedText = formattedText,
                 textPaint = textPaint,
                 layoutLineWidthPx = layoutLineWidthPx,
                 layoutMaxHeightPx = layoutMaxHeightPx,
@@ -158,8 +157,8 @@ object QuoteTextCanvasDrawer {
                 scaledDensity = scaledDensity,
                 textColor = textColorArgb
             )
-            layoutCache.put(cacheKey, newlyComputed)
-            newlyComputed
+            fontSizeCache.put(cacheKey, optimalSp)
+            createStaticLayout(formattedText, textPaint, optimalSp, quote, layoutLineWidthPx, scaledDensity, textColorArgb)
         }
 
         val centerX = leftPx + boxWidthPx / 2f
@@ -189,8 +188,9 @@ object QuoteTextCanvasDrawer {
         canvas.restore()
     }
 
-    private fun findOptimalTextLayout(
+    private fun findOptimalFontSizeSp(
         quote: Quote,
+        formattedText: SpannableStringBuilder,
         textPaint: TextPaint,
         layoutLineWidthPx: Int,
         layoutMaxHeightPx: Int,
@@ -198,13 +198,10 @@ object QuoteTextCanvasDrawer {
         maxSp: Float,
         scaledDensity: Float,
         textColor: Int
-    ): StaticLayout {
+    ): Float {
         var low = minSp
         var high = maxSp
         var bestSp = minSp
-        var bestLayout: StaticLayout? = null
-
-        val formattedText = buildFormattedSpannable(quote)
 
         while (high - low >= 0.5f) {
             val midSp = (low + high) / 2f
@@ -212,38 +209,13 @@ object QuoteTextCanvasDrawer {
 
             if (layout.height <= layoutMaxHeightPx) {
                 bestSp = midSp
-                bestLayout = layout
                 low = midSp + 0.5f
             } else {
                 high = midSp - 0.5f
             }
         }
 
-        if (bestLayout != null) {
-            return bestLayout
-        }
-
-        val sampleLayout = createStaticLayout(formattedText, textPaint, minSp, quote, layoutLineWidthPx, scaledDensity, textColor)
-        var fitLines = 1
-        for (line in 0 until sampleLayout.lineCount) {
-            if (sampleLayout.getLineBottom(line) <= layoutMaxHeightPx) {
-                fitLines = line + 1
-            } else {
-                break
-            }
-        }
-
-        return createStaticLayout(
-            text = formattedText,
-            basePaint = textPaint,
-            fontSizeSp = minSp,
-            quote = quote,
-            boxWidthPx = layoutLineWidthPx,
-            scaledDensity = scaledDensity,
-            textColor = textColor,
-            maxLines = fitLines,
-            ellipsize = TextUtils.TruncateAt.END
-        )
+        return bestSp
     }
 
     private fun buildFormattedSpannable(quote: Quote): SpannableStringBuilder {

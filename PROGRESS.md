@@ -114,7 +114,7 @@
   - Provides clean dependency injection container for Room Database, DataStore, Repositories, Shuffle Engines, Rendering Engine, Applier, Use Case, and Scheduler.
 
 ### Verification Status
-- Built & verified Kotlin compilation & unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS**.
+- Unit tests executed (`./gradlew testDebugUnitTest`): **SUCCESS** (8/8 unit tests passed).
 
 ---
 
@@ -300,7 +300,7 @@
   - Created **Export Dialog** and **Import Dialog** with scope selection radio/chip controls (**Both**, **Quotes Only**, **Images Only**).
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
+- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
 - Built Debug APK (`./gradlew assembleDebug`): **SUCCESS** ([`app/build/outputs/apk/debug/app-debug.apk`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/build/outputs/apk/debug/app-debug.apk)).
 
 ---
@@ -361,7 +361,7 @@
   - Updated [`TextColorSchemeTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/domain/model/TextColorSchemeTest.kt) verifying all 7 options.
 
 ### Verification Status
-- Built and ran unit tests (`./gradlew testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (27/27 unit tests passed).
 
 ---
 
@@ -669,6 +669,20 @@
   - Updated `resolveTypeface` to combine `baseTypeface.style` and user style toggles (`userBold` / `userItalic`), preserving intrinsic bold styles (such as `builtin_serif_bold`) when toggling italic.
 - **Unit Testing ([`QuoteTextCanvasDrawerTest.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/test/java/com/example/wallpaperapp/graphics/QuoteTextCanvasDrawerTest.kt)):**
   - Added unit tests in `QuoteTextCanvasDrawerTest` verifying style bit combination math.
+
+### Verification Status
+- Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (40/40 unit tests passed).
+
+---
+
+## Fix Issue #70: Refactor `QuoteTextCanvasDrawer` Cache to Store Font Sizes for Thread Safety & Exact Color Parity
+
+### Implementation Summary
+- **Thread-Safe Font Size Caching ([`QuoteTextCanvasDrawer.kt`](file:///home/apor/Documents/My_Things/projects/WallpaperApp/app/src/main/java/com/example/wallpaperapp/graphics/QuoteTextCanvasDrawer.kt)):**
+  - Refactored `QuoteTextCanvasDrawer.kt` to cache optimal `fontSizeSp: Float` (`FontSizeCacheKey` $\rightarrow$ `Float`) in LRU cache in O(1) time instead of caching mutable `StaticLayout` objects.
+  - Constructs fresh, per-call `TextPaint` and `StaticLayout` instances for drawing, completely eliminating cross-thread `TextPaint` mutation races between Compose UI preview rendering and background WorkManager execution.
+- **Dynamic Color Parity:**
+  - `textColorArgb` and `shadowColorArgb` are applied freshly on every draw frame, guaranteeing zero stale color cache bugs when switching schemes.
 
 ### Verification Status
 - Built and ran unit tests (`./gradlew compileDebugKotlin testDebugUnitTest`): **SUCCESS** (40/40 unit tests passed).

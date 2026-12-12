@@ -818,6 +818,8 @@ Remove the hardcoded `StyleSpan(Typeface.BOLD)` from `createStaticLayout` so `is
 
 ### 70. `QuoteTextCanvasDrawer.layoutCache` omits `shadowColorArgb` and shares mutable `TextPaint` across threads
 
+> **Status:** ✅ Resolved — Refactored `QuoteTextCanvasDrawer.kt` to cache optimal `fontSizeSp` (`FontSizeCacheKey` $\rightarrow$ `Float`) in O(1) time instead of retaining mutable `StaticLayout` objects in LRU cache, constructing thread-safe `TextPaint` and `StaticLayout` per-call with dynamic colors and zero cross-thread state races.
+
 **File:** `graphics/QuoteTextCanvasDrawer.kt` (`LayoutCacheKey`, lines 23–38, 108–156, 181)
 
 **Evidence:**
