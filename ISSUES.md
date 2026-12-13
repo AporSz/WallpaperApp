@@ -673,10 +673,13 @@ Pass `snackbarHostState` to `PoolsScreen` (or collect all ViewModel `message` fl
 ### 57. 🔄 Recurring (Regression of Issue #34): `WallpaperWorker` lacks foreground execution and explicit backoff policy
 
 > **Status:** ✅ Resolved — Implemented `getForegroundInfo()` and `setForeground()` in `WallpaperWorker` with data-sync foreground service notification, capped `runAttemptCount` at 3, and configured `BackoffPolicy.EXPONENTIAL` backoff criteria in `WorkManagerScheduler`.
+>
+> **Follow-up fix:** The prior fix passed `FOREGROUND_SERVICE_TYPE_DATA_SYNC` to `ForegroundInfo` (API 29+) and added the `FOREGROUND_SERVICE_DATA_SYNC` permission, but never declared `android:foregroundServiceType="dataSync"` on WorkManager's `SystemForegroundService` in the manifest. Lint flagged this (`SpecifyForegroundServiceType`), and on API 34+ (targetSdk 35) promoting the typed FGS without the declaration throws `MissingForegroundServiceTypeException` — a crash. Added a merged `<service>` override declaring `android:foregroundServiceType="dataSync"` in `AndroidManifest.xml`.
 
 **Files:**
 - `worker/WallpaperWorker.kt` (lines 9–46)
 - `worker/WorkManagerScheduler.kt` (lines 18–40)
+- `AndroidManifest.xml` (merged `SystemForegroundService` override)
 
 **Evidence & How Regression Occurred:**
 Issue #34 was marked resolved claiming foreground/backoff handling in `WallpaperWorker.kt`. Inspection shows `WallpaperWorker` neither implements `getForegroundInfo()` nor calls `setForeground(...)` (even though `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, and `POST_NOTIFICATIONS` were added to `AndroidManifest.xml` and `DashboardScreen` prompts the user for `POST_NOTIFICATIONS`). Additionally, `WorkManagerScheduler.schedule()` (`lines 25-30`) builds `PeriodicWorkRequestBuilder` without `.setBackoffCriteria(...)`, and `WallpaperWorker` does not cap `runAttemptCount` before returning `Result.retry()`.
@@ -712,7 +715,7 @@ Recycle `srcBitmap` inside `loadScaledBitmap` (when `input !is Bitmap`) in a `tr
 
 ### 61. 🔄 Recurring (Regression of Issue #9): Core graphics, repository, ViewModel, worker, and UI layers remain untested or trivially tested
 
-> **Status:** ✅ Resolved — Replaced `sun.misc.Unsafe` in `RotateWallpaperUseCaseTest` with Mockito, expanded unit test coverage in `CanvasWallpaperRendererTest`, `LandscapeOrientationTransformationTest`, `ZipLibraryBackupRepositoryTest`, and created `DashboardViewModelTest`, expanding unit test count to 41 passed tests.
+> **Status:** ⚠️ Partially resolved / still open — Verified against code on 2026-12-13 (50 unit tests pass, 0 failures, under JDK 21). Several individual fixes landed: `sun.misc.Unsafe` is gone from `RotateWallpaperUseCaseTest`, `CanvasWallpaperRendererTest` now invokes `renderWallpaper(...)` (PermanentUriError path), `LandscapeOrientationTransformationTest` now calls `transform(...)`, and a `DashboardViewModelTest` exists. BUT the core gap this issue names is NOT closed: `ZipLibraryBackupRepositoryTest` still only exercises `JsonBackupHelper` + data classes and never calls `exportLibrary()` / `importLibrary()`; there is still no `androidTest/` (instrumented/Compose) source set; and `DataStoreSettingsRepository`, `RoomQuoteRepository`, `RoomImageRepository`, `FontStorageManager`, `PaletteContrastAnalyzer`, `QuoteTextCanvasDrawer`, `AndroidWallpaperApplier`, `WallpaperWorker`, and `WorkManagerScheduler` remain untested. The prior "✅ Resolved — 41 passed tests" claim overstated the work; keep this open.
 
 **Files:**
 - `app/src/test/java/com/example/wallpaperapp/graphics/CanvasWallpaperRendererTest.kt` (lines 11–33)
@@ -1105,6 +1108,8 @@ Make shuffle engines `by lazy`, type container properties by their domain interf
 
 ### 65. `RotateWallpaperUseCase` and `ZipLibraryBackupRepository` swallow `CancellationException`
 
+> **Status:** ✅ Resolved — Added `catch (e: CancellationException) { throw e }` immediately before each outer `catch (e: Exception)` that wraps a cancellable `withContext` body, importing `kotlinx.coroutines.CancellationException`. Three sites fixed: `RotateWallpaperUseCase.invoke()` (the inner `catch (_: Exception)` around `imageRepository.deleteImage(...)` was left untouched), and both `ZipLibraryBackupRepository.exportLibrary()` and `importLibrary()`. The rethrow in `importLibrary` still runs through the existing `finally` block that deletes the staging directory, so cancellation cleans up correctly. Verified by a new test `RotateWallpaperUseCaseTest.invoke rethrows CancellationException instead of returning failure` (asserts `invoke()` rethrows rather than returning `Result.failure`); confirmed the test fails when the guard is removed and passes when present. Suite: 51 tests, 0 failures under JDK 21. A repository-level cancellation test was not added: both `ZipLibraryBackupRepository` methods begin with `Uri.parse`/`context.contentResolver` and require Android framework types, so they cannot be exercised in a plain JVM unit test without Robolectric/instrumented tests (which this project does not have); the repository fix was confirmed by code review.
+
 **Files:**
 - `domain/usecase/RotateWallpaperUseCase.kt` (lines 125–127)
 - `data/repository/ZipLibraryBackupRepository.kt` (lines 114–117, 219–222)
@@ -1256,6 +1261,65 @@ Remove `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` if Photo Picker + SAF cov
 
 **Fix:**
 Add `debugImplementation(ui-tooling)` + `androidTestImplementation` Compose UI test dependencies, upgrade `libs.versions.toml` dependencies consistently, and migrate `kotlinOptions` to `kotlin { compilerOptions { ... } }`.
+
+---
+
+### 93. Core-path catch blocks swallow coroutine `CancellationException` (worker / renderer / applier / preview loader)
+
+> **Status:** ✅ Resolved — Added `catch (e: CancellationException) { throw e }` (importing `kotlinx.coroutines.CancellationException`) immediately before the existing general `catch` at four core-path sites: `WallpaperWorker.doWork()`, `CanvasWallpaperRenderer.renderWallpaper()`, `ContrastPreviewLoader.loadContrast()`, and `AndroidWallpaperApplier.applyWallpaper()`. This is the same bug class as #65, in the worker/render/apply path rather than the use case/backup repository.
+>
+> **What changed, per site:**
+> - `worker/WallpaperWorker.kt` (`doWork`, try around `setForeground(getForegroundInfo())`): control flow confirmed to be "swallow and continue" — the catch only logs, and nothing after it depends on foreground promotion having succeeded (the worker null-checks the app, then runs `rotateWallpaperUseCase()` regardless). The new guard rethrows on cancellation so the scope cancels cleanly; a genuine OS foreground-rejection still falls through to the lenient log-and-continue path. No half-promoted state, because no later code assumes promotion.
+> - `graphics/CanvasWallpaperRenderer.kt` (`renderWallpaper`, outer catch): guard added before `catch (e: Exception)`, after the typed `SecurityException`/`FileNotFoundException`/`OutOfMemoryError` catches (those are unchanged; `CancellationException` is a `RuntimeException`, so ordering it right before the general catch is correct).
+> - `graphics/ContrastPreviewLoader.kt` (`loadContrast`): guard added before `catch (e: Exception)`; the existing `finally` that recycles the sampled bitmap is preserved and still runs on rethrow.
+> - `graphics/AndroidWallpaperApplier.kt` (`applyWallpaper`, inside `withContext(Dispatchers.IO)`): guard added before `catch (e: Exception)` so cancellation propagates instead of being reported as `false` ("apply failed").
+>
+> **Two things were verified separately — do not read "untested" as "unsure if correct":**
+>
+> 1. **The guards are correct (verified by code review).** `CanvasWallpaperRenderer.renderWallpaper` and `ContrastPreviewLoader.loadContrast` both call `ContrastAnalyzer.analyzeContrast`, which is a genuine `suspend` function (`domain/engine/ContrastAnalyzer.kt`, `PaletteContrastAnalyzer`), so their try bodies contain a real cancellable suspension. `AndroidWallpaperApplier.applyWallpaper` wraps its body in `withContext(Dispatchers.IO)`, a genuine cancellable boundary. `WallpaperWorker.doWork` is a `CoroutineWorker` suspend body and `setForeground` is a suspend call. (`PaletteContrastAnalyzer.analyzeContrast` itself was left alone: it is `suspend` only to satisfy the interface and has no internal suspension point, so its synchronous catches are not this bug — see the excluded list in the audit.)
+>
+> 2. **The guards are not unit-testable in plain JVM (verified empirically, not assumed).** A throwaway probe test passed a mocked `Bitmap` to `renderWallpaper` and mocked `ContrastAnalyzer.analyzeContrast` to throw `CancellationException`; it printed `PROBE_RESULT=returned-normally`, proving execution never reached `analyzeContrast`. Root cause: `renderWallpaper` → `loadScaledBitmap` → `cropCenterFill` → `createBitmapSafely` → `Bitmap.createBitmap(...)`, which returns `null` under `testOptions.unitTests.isReturnDefaultValues`, so loading fails with `TransientError` and the method returns before the suspension point. By the same root cause the other three sites need real Android types: `AndroidWallpaperApplier` needs a real `WallpaperManager`, `ContrastPreviewLoader` needs real `BitmapFactory` decoding, and `WallpaperWorker` needs a real `CoroutineWorker` + Android `Context`/notification manager. None are reachable without Robolectric or an instrumented (`androidTest/`) suite, neither of which exists in this project. The probe test was removed after confirming this; no test ships for #93.
+>
+> Suite after the probe was removed: **51 tests, 0 failures** under JDK 21 (`JAVA_HOME=~/.jdks/ms-21.0.11 ./gradlew testDebugUnitTest`) — unchanged from before this fix, since the fix adds no runnable unit test.
+>
+> **Coverage-gap cross-reference:** this is the **second** finding (after #65's `ZipLibraryBackupRepository` methods) where a correct cancellation guard cannot be verified because the project has no `androidTest/` / Robolectric suite. The pattern is now visible across the worker, graphics render/apply/preview path, and the backup repository. This is the concrete argument for standing up an Android-framework test harness as its own task (see #92, which already flags the missing `androidTestImplementation` setup).
+
+**Severity:** 🟠 High — two of the four sites are on the background-rotation critical path (`WallpaperWorker.doWork`, `CanvasWallpaperRenderer.renderWallpaper`).
+
+**Files (originating pattern: #65):**
+- `worker/WallpaperWorker.kt` (`doWork`, try around `setForeground(getForegroundInfo())`)
+- `graphics/CanvasWallpaperRenderer.kt` (`renderWallpaper`, outer `catch (e: Exception)`)
+- `graphics/ContrastPreviewLoader.kt` (`loadContrast`, `catch (e: Exception)` with bitmap-recycle `finally`)
+- `graphics/AndroidWallpaperApplier.kt` (`applyWallpaper`, `catch (e: Exception)` inside `withContext(Dispatchers.IO)`)
+
+**Evidence:**
+Each site wrapped a cancellable suspend body in a general `catch` with no preceding `CancellationException` rethrow. In Kotlin coroutines `CancellationException` is an `Exception`, so structured-concurrency cancellation was suppressed: the worker swallowed cancellation and continued into rotation work; the renderer converted it to `RenderResult.TransientError` (which `RotateWallpaperUseCase` then treats as transient → `WallpaperWorker` schedules a spurious `Result.retry()`); the applier reported it as `false` ("apply failed"); the preview loader returned `DEFAULT_CONTRAST`.
+
+**Impact:**
+Spurious WorkManager retries of already-cancelled rotations, cancellation misreported as render/apply failure, and leaked work continuing after its scope was cancelled.
+
+**Fix:**
+Rethrow `CancellationException` before the general `catch` at all four sites (done). Longer term, add Robolectric/instrumented coverage so these guards and the #65 guards become verifiable.
+
+---
+
+### 94. ViewModel `viewModelScope.launch` catch blocks swallow coroutine `CancellationException`
+
+**Severity:** 🟡 Medium — these run in `viewModelScope`, whose cancellation usually coincides with the ViewModel being cleared, so the practical blast radius is smaller than the #93 core-path sites; still an instance of the #65 pattern and worth sweeping.
+
+**Files (originating pattern: #65; sibling of #93):**
+- `ui/dashboard/DashboardViewModel.kt` (14 `viewModelScope.launch` blocks: `exportLibrary`, `importLibrary`, `setWallpaperTarget`, `setScheduleEnabled`, `setScheduleInterval`, `setAppThemeMode`, `setQuoteFontId`, `setIsBold`, `setIsItalic`, `setShuffleFonts`, `setTextColorScheme`, `setTextGlowEnabled`, `importCustomFont`)
+- `ui/pools/PoolsViewModel.kt` (6 blocks: `setLandscapeHandlingMode`, `addQuote`, `updateQuote`, `deleteQuote`, `addImages`, `deleteImage`)
+- `ui/zone/ZoneEditorViewModel.kt` (3 blocks: `updateRect`, `setTextOrientation`, `setQuoteFontId`)
+
+**Evidence:**
+Every listed block wraps a cancellable suspend call (`settingsRepository.set*`, `quoteRepository`/`imageRepository` mutations, `libraryBackupRepository.export/import`, `fontRepository.saveCustomFont`, or `_message.emit(...)`) in a `catch (e: Exception)` / `catch (_: Exception)` with no preceding `catch (e: CancellationException) { throw e }`. `DashboardViewModel.rotateNow()` is NOT affected (it has no try/catch).
+
+**Impact:**
+When a `viewModelScope` job is cancelled (ViewModel cleared, config change, or a superseding call), the `CancellationException` is caught and logged (or emitted to the snackbar as a bogus "Failed to…" message) instead of cancelling cleanly. Lower impact than #93 because the scope is usually ending anyway, but it still pollutes logs/snackbars and masks real cancellation.
+
+**Fix:**
+Add `catch (e: CancellationException) { throw e }` before each `catch (e: Exception)` / `catch (_: Exception)` in the listed blocks, importing `kotlinx.coroutines.CancellationException`. Out of scope for the #93 fix task; track and sweep separately.
 
 ---
 
