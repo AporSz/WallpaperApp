@@ -18,11 +18,13 @@ import com.example.wallpaperapp.domain.model.WallpaperTarget
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -159,12 +161,14 @@ class RotateWallpaperUseCaseTest {
         val dummyBitmap: Bitmap = Mockito.mock(Bitmap::class.java)
 
         var resultToReturn: RenderResult<Bitmap> = RenderResult.Success(dummyBitmap)
+        var throwOnRender: Throwable? = null
 
         override suspend fun renderWallpaper(
             imageInput: Any,
             quote: Quote,
             config: RenderConfig
         ): RenderResult<Bitmap> {
+            throwOnRender?.let { throw it }
             return resultToReturn
         }
     }
@@ -265,6 +269,22 @@ class RotateWallpaperUseCaseTest {
         val result = useCase()
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun `invoke rethrows CancellationException instead of returning failure`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+
+        renderer.throwOnRender = CancellationException("cancelled mid-render")
+
+        assertThrows(CancellationException::class.java) {
+            runBlockingTestInvoke()
+        }
+    }
+
+    // Helper that drives the suspend use case to completion so the thrown
+    // CancellationException surfaces synchronously to assertThrows.
+    private fun runBlockingTestInvoke() = kotlinx.coroutines.runBlocking { useCase() }
 
     @Test
     fun `invoke updates font shuffle queue when shuffleFonts is enabled`() = runTest {

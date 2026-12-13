@@ -16,6 +16,7 @@ import com.example.wallpaperapp.domain.engine.WallpaperRenderer
 import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.RenderConfig
+import kotlinx.coroutines.CancellationException
 import java.io.FileNotFoundException
 
 class CanvasWallpaperRenderer(
@@ -98,6 +99,8 @@ class CanvasWallpaperRenderer(
         } catch (fnf: FileNotFoundException) {
             Log.e("CanvasWallpaperRenderer", "FileNotFoundException during renderWallpaper", fnf)
             RenderResult.PermanentUriError
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("CanvasWallpaperRenderer", "Unexpected error during renderWallpaper", e)
             if (e.cause is SecurityException || e.cause is FileNotFoundException) {

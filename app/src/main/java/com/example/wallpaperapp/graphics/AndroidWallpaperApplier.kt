@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.example.wallpaperapp.domain.applier.WallpaperApplier
 import com.example.wallpaperapp.domain.model.WallpaperTarget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,6 +25,8 @@ class AndroidWallpaperApplier(
                 }
                 wallpaperManager.setBitmap(bitmap, null, true, flags)
                 true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("AndroidWallpaperApplier", "Failed to set bitmap wallpaper to target: $target", e)
                 false

@@ -11,6 +11,7 @@ import com.example.wallpaperapp.domain.engine.ContrastResult
 import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
 import com.example.wallpaperapp.domain.model.NormalizedRect
 import com.example.wallpaperapp.domain.model.TextColorScheme
+import kotlinx.coroutines.CancellationException
 
 object ContrastPreviewLoader {
 
@@ -185,6 +186,8 @@ object ContrastPreviewLoader {
         val bitmap = loadSampledBitmap(context, imageUriString, landscapeMode) ?: return DEFAULT_CONTRAST
         return try {
             analyzer.analyzeContrast(bitmap, rect, colorScheme)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("ContrastPreviewLoader", "Error analyzing contrast on downsampled bitmap", e)
             DEFAULT_CONTRAST

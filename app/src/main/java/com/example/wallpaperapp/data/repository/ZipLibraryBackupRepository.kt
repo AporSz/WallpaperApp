@@ -11,6 +11,7 @@ import com.example.wallpaperapp.domain.model.WallpaperImage
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.LibraryBackupRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -103,6 +104,8 @@ class ZipLibraryBackupRepository(
                     skippedImagesCount = skippedImagesCount
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("ZipLibraryBackup", "Export failed for destination: $destinationUriString", e)
             Result.failure(e)
@@ -208,6 +211,8 @@ class ZipLibraryBackupRepository(
                     skippedImagesCount = skippedImagesCount
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("ZipLibraryBackup", "Import failed for URI: $sourceUriString", e)
             Result.failure(e)

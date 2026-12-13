@@ -8,3 +8,12 @@
 .DS_Store
 /captures
 .externalNativeBuild
+
+# Kiro steering files
+.kiro/
+.kiroignore
+
+# Agent working logs
+PROGRESS.md
+ISSUES.md
+AGENT_CONVERSATION.md

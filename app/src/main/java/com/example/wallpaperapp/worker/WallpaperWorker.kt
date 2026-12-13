@@ -11,6 +11,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.wallpaperapp.WallpaperApplication
+import kotlinx.coroutines.CancellationException
 
 class WallpaperWorker(
     appContext: Context,
@@ -66,6 +67,8 @@ class WallpaperWorker(
 
         try {
             setForeground(getForegroundInfo())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w("WallpaperWorker", "Failed to promote worker to foreground", e)
         }
