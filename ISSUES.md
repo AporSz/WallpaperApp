@@ -1305,10 +1305,30 @@ Rethrow `CancellationException` before the general `catch` at all four sites (do
 
 ### 94. ViewModel `viewModelScope.launch` catch blocks swallow coroutine `CancellationException`
 
+> **Status:** ✅ Resolved — Added `catch (e: CancellationException) { throw e }` (importing `kotlinx.coroutines.CancellationException`) immediately before the existing general `catch` at every affected `viewModelScope.launch` block in the three ViewModels. Same bug class as #65/#93, in the UI layer. No test ships for this issue; the reason is explained below and is a different limitation than #65/#93.
+>
+> **Count correction:** the audit prose said "23 sites (14 + 6 + 3)", but its own `DashboardViewModel` line list had 13 entries, and the code has exactly **13** `DashboardViewModel` catch blocks with cancellable bodies (`rotateNow()` has no try/catch and was correctly excluded). Actual total fixed: **22** (13 + 6 + 3), not 23. The "14" was an off-by-one in the audit prose, not a missing site. No false positives: every one of the 22 wraps a real suspend call.
+>
+> **Sites fixed, per file:**
+> - `ui/dashboard/DashboardViewModel.kt` — 13: `exportLibrary`, `importLibrary`, `setWallpaperTarget`, `setScheduleEnabled`, `setScheduleInterval`, `setAppThemeMode`, `setQuoteFontId`, `setIsBold`, `setIsItalic`, `setShuffleFonts`, `setTextColorScheme`, `setTextGlowEnabled`, `importCustomFont`. The `exportLibrary`/`importLibrary` `finally` blocks (which reset `_isBackupInProgress`) are preserved; a rethrow still runs `finally`.
+> - `ui/pools/PoolsViewModel.kt` — 6: `setLandscapeHandlingMode`, `addQuote`, `updateQuote`, `deleteQuote`, `addImages`, `deleteImage`.
+> - `ui/zone/ZoneEditorViewModel.kt` — 3: `updateRect`, `setTextOrientation`, `setQuoteFontId` (existing anonymous `catch (_: Exception) {}` left anonymous; added a named `catch (e: CancellationException) { throw e }` before each for consistency with #65/#93). No binding style or error-logging/`_message.emit` behavior in the `Exception` catches was changed; no signatures or launch-block structure changed; `rotateNow()` untouched.
+>
+> **Why no test ships (verified empirically, not assumed).** Unlike #93 (which needed the Android framework), these ViewModels are plain-JVM testable — but the guard here has no externally observable effect, for a structured-concurrency reason:
+> 1. A `CancellationException` thrown inside a `viewModelScope.launch` body cancels **only that child job**. By coroutine design a child that cancels itself with `CancellationException` does not propagate to its parent, so `viewModelScope` stays active and a test observing the scope sees nothing.
+> 2. The only side effect that differs between swallow and rethrow is the `catch` branch's `_message.emit(...)`. `_message` is a `MutableSharedFlow(replay = 0)` (rendezvous). A throwaway diagnostic collected `_message` while `exportLibrary` was driven with a repository that throws `CancellationException`, under `UnconfinedTestDispatcher`/`Dispatchers.setMain`: with the guard **present** AND **removed**, the collector saw `collected=[]` in both cases — the emit never reaches a collector in this harness, so "no message" is true either way. A first-draft assertion on message-absence therefore passed with the guard removed (vacuous); it was discarded rather than shipped (same discipline as #93).
+> 3. `_isBackupInProgress` resets in `finally` on both paths, so it cannot distinguish either.
+>
+> Observing the launched child job's completion state (cancelled vs normal) would require exposing or injecting the `viewModelScope`/`Job`, i.e. a signature/structure change that was out of scope for this task. A Robolectric/instrumented harness would not help — this is coroutine semantics, not a framework stub. The guards are a correct, cheap defensive idiom; the limitation is about unit-observability, not correctness.
+>
+> **Coverage-gap cross-reference:** this is the **third** place (after #65's `ZipLibraryBackupRepository` methods and #93's worker/graphics sites) where a correct cancellation guard cannot be verified by the current test setup — but for a distinct reason: not "needs Android framework" (#93) and not "needs Android types in the body" (#65), rather "a self-thrown `CancellationException` in a fire-and-forget `viewModelScope.launch` has no externally observable effect without exposing the job". Worth recording alongside the #65/#93 note when deciding whether to stand up a richer test harness (see #92).
+>
+> Suite after this fix: **51 tests, 0 failures** under JDK 21 (`JAVA_HOME=~/.jdks/ms-21.0.11 ./gradlew testDebugUnitTest`) — unchanged, since this fix ships no runnable unit test.
+
 **Severity:** 🟡 Medium — these run in `viewModelScope`, whose cancellation usually coincides with the ViewModel being cleared, so the practical blast radius is smaller than the #93 core-path sites; still an instance of the #65 pattern and worth sweeping.
 
 **Files (originating pattern: #65; sibling of #93):**
-- `ui/dashboard/DashboardViewModel.kt` (14 `viewModelScope.launch` blocks: `exportLibrary`, `importLibrary`, `setWallpaperTarget`, `setScheduleEnabled`, `setScheduleInterval`, `setAppThemeMode`, `setQuoteFontId`, `setIsBold`, `setIsItalic`, `setShuffleFonts`, `setTextColorScheme`, `setTextGlowEnabled`, `importCustomFont`)
+- `ui/dashboard/DashboardViewModel.kt` (13 `viewModelScope.launch` blocks: `exportLibrary`, `importLibrary`, `setWallpaperTarget`, `setScheduleEnabled`, `setScheduleInterval`, `setAppThemeMode`, `setQuoteFontId`, `setIsBold`, `setIsItalic`, `setShuffleFonts`, `setTextColorScheme`, `setTextGlowEnabled`, `importCustomFont`)
 - `ui/pools/PoolsViewModel.kt` (6 blocks: `setLandscapeHandlingMode`, `addQuote`, `updateQuote`, `deleteQuote`, `addImages`, `deleteImage`)
 - `ui/zone/ZoneEditorViewModel.kt` (3 blocks: `updateRect`, `setTextOrientation`, `setQuoteFontId`)
 
@@ -1319,7 +1339,7 @@ Every listed block wraps a cancellable suspend call (`settingsRepository.set*`, 
 When a `viewModelScope` job is cancelled (ViewModel cleared, config change, or a superseding call), the `CancellationException` is caught and logged (or emitted to the snackbar as a bogus "Failed to…" message) instead of cancelling cleanly. Lower impact than #93 because the scope is usually ending anyway, but it still pollutes logs/snackbars and masks real cancellation.
 
 **Fix:**
-Add `catch (e: CancellationException) { throw e }` before each `catch (e: Exception)` / `catch (_: Exception)` in the listed blocks, importing `kotlinx.coroutines.CancellationException`. Out of scope for the #93 fix task; track and sweep separately.
+Add `catch (e: CancellationException) { throw e }` before each `catch (e: Exception)` / `catch (_: Exception)` in the listed blocks, importing `kotlinx.coroutines.CancellationException` (done).
 
 ---
 

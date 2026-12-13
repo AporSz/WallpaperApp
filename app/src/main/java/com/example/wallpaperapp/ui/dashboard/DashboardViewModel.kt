@@ -21,6 +21,7 @@ import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
 import com.example.wallpaperapp.domain.scheduler.WallpaperScheduler
 import com.example.wallpaperapp.domain.usecase.RotateWallpaperUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -121,6 +122,8 @@ class DashboardViewModel(
                         _message.emit("Export failed: ${error.message}")
                     }
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Export exception", e)
                 _message.emit("Export failed: ${e.message}")
@@ -145,6 +148,8 @@ class DashboardViewModel(
                         _message.emit("Import failed: ${error.message}")
                     }
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Import exception", e)
                 _message.emit("Import failed: ${e.message}")
@@ -158,6 +163,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setWallpaperTarget(target)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to update wallpaper target", e)
                 _message.emit("Failed to update target: ${e.message}")
@@ -172,6 +179,8 @@ class DashboardViewModel(
                 val updated = current.copy(isEnabled = enabled)
                 settingsRepository.setScheduleConfig(updated)
                 wallpaperScheduler.schedule(updated)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to update schedule status", e)
                 _message.emit("Failed to update schedule: ${e.message}")
@@ -186,6 +195,8 @@ class DashboardViewModel(
                 val updated = current.copy(intervalMinutes = intervalMinutes)
                 settingsRepository.setScheduleConfig(updated)
                 wallpaperScheduler.schedule(updated)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to update schedule interval", e)
                 _message.emit("Failed to update schedule: ${e.message}")
@@ -197,6 +208,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setAppThemeMode(themeMode)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to set theme mode", e)
                 _message.emit("Failed to set theme: ${e.message}")
@@ -208,6 +221,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setQuoteFontId(fontId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to set font ID", e)
                 _message.emit("Failed to set font: ${e.message}")
@@ -219,6 +234,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setIsBold(isBold)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to set bold", e)
             }
@@ -229,6 +246,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setIsItalic(isItalic)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to set italic", e)
             }
@@ -239,6 +258,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setShuffleFonts(enabled)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to set shuffle fonts", e)
             }
@@ -249,6 +270,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setTextColorScheme(scheme)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to set color scheme", e)
             }
@@ -259,6 +282,8 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setTextGlowEnabled(enabled)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to set text glow", e)
             }
@@ -276,6 +301,8 @@ class DashboardViewModel(
                 } else {
                     _message.emit("Failed to import font: invalid or unsupported file format")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("DashboardViewModel", "Failed to import custom font", e)
                 _message.emit("Failed to import font: ${e.message}")

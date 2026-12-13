@@ -11,6 +11,7 @@ import com.example.wallpaperapp.domain.model.TextOrientation
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -78,6 +79,8 @@ class ZoneEditorViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setNormalizedRect(rect)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {}
         }
     }
@@ -86,6 +89,8 @@ class ZoneEditorViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setTextOrientation(orientation)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {}
         }
     }
@@ -94,6 +99,8 @@ class ZoneEditorViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setQuoteFontId(fontId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {}
         }
     }

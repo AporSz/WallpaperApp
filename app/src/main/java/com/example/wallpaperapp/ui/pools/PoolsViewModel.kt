@@ -14,6 +14,7 @@ import com.example.wallpaperapp.domain.model.WallpaperImage
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -66,6 +67,8 @@ class PoolsViewModel(
         viewModelScope.launch {
             try {
                 settingsRepository.setLandscapeHandlingMode(mode)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PoolsViewModel", "Failed to update landscape handling mode", e)
                 _message.emit("Failed to update settings: ${e.message}")
@@ -84,6 +87,8 @@ class PoolsViewModel(
                     showQuotationMarks = showQuotationMarks
                 )
                 quoteRepository.addQuote(quote)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PoolsViewModel", "Failed to add quote", e)
                 _message.emit("Failed to add quote: ${e.message}")
@@ -102,6 +107,8 @@ class PoolsViewModel(
                     showQuotationMarks = showQuotationMarks
                 )
                 quoteRepository.updateQuote(quote)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PoolsViewModel", "Failed to update quote", e)
                 _message.emit("Failed to update quote: ${e.message}")
@@ -113,6 +120,8 @@ class PoolsViewModel(
         viewModelScope.launch {
             try {
                 quoteRepository.deleteQuote(id)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PoolsViewModel", "Failed to delete quote", e)
                 _message.emit("Failed to delete quote: ${e.message}")
@@ -131,6 +140,8 @@ class PoolsViewModel(
                     )
                 }
                 imageRepository.addImages(newImages)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PoolsViewModel", "Failed to add images", e)
                 _message.emit("Failed to add images: ${e.message}")
@@ -142,6 +153,8 @@ class PoolsViewModel(
         viewModelScope.launch {
             try {
                 imageRepository.deleteImage(id)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("PoolsViewModel", "Failed to delete image", e)
                 _message.emit("Failed to delete image: ${e.message}")
