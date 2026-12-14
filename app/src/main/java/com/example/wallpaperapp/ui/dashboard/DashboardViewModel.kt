@@ -293,9 +293,12 @@ class DashboardViewModel(
     fun importCustomFont(uriString: String) {
         viewModelScope.launch {
             try {
-                val customPath = fontRepository.saveCustomFont(uriString)
-                if (customPath != null) {
-                    val fontId = "custom_$customPath"
+                val font = fontRepository.saveCustomFont(uriString)
+                if (font?.customFilePath != null) {
+                    // Prompt 1 keeps the legacy downstream id form (custom_<absolutePath>) so
+                    // QuoteFont.findById still resolves the path for rendering. Prompt 2 will
+                    // switch consumers to the registry's custom_<uuid> id (font.id).
+                    val fontId = "custom_${font.customFilePath}"
                     settingsRepository.setQuoteFontId(fontId)
                     _message.emit("Font imported successfully!")
                 } else {

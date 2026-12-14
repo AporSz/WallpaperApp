@@ -33,7 +33,7 @@ class AppContainer(private val context: Context) {
             WallpaperDatabase::class.java,
             "wallpaper_db"
         )
-            .addMigrations(WallpaperDatabase.MIGRATION_1_2)
+            .addMigrations(WallpaperDatabase.MIGRATION_1_2, WallpaperDatabase.MIGRATION_2_3)
             .fallbackToDestructiveMigration()
             .build()
     }
@@ -54,7 +54,10 @@ class AppContainer(private val context: Context) {
     }
 
     val fontRepository: com.example.wallpaperapp.domain.repository.FontRepository by lazy {
-        com.example.wallpaperapp.data.local.FontStorageManager(context.applicationContext)
+        com.example.wallpaperapp.data.repository.RoomFontRepository(
+            fontStorageManager = com.example.wallpaperapp.data.local.FontStorageManager(context.applicationContext),
+            customFontDao = database.customFontDao()
+        )
     }
 
     val libraryBackupRepository: LibraryBackupRepository by lazy {

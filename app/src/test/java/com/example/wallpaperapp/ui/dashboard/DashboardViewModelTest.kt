@@ -161,7 +161,17 @@ class DashboardViewModelTest {
     }
 
     private class FakeFontRepository : com.example.wallpaperapp.domain.repository.FontRepository {
-        override suspend fun saveCustomFont(uriString: String): String? = "fake/path/font.ttf"
+        override suspend fun saveCustomFont(uriString: String): com.example.wallpaperapp.domain.model.QuoteFont? =
+            com.example.wallpaperapp.domain.model.QuoteFont(
+                id = "custom_fake-uuid",
+                name = "Fake Font",
+                type = com.example.wallpaperapp.domain.model.FontType.CUSTOM_FILE,
+                customFilePath = "fake/path/font.ttf"
+            )
+        override suspend fun getCustomFonts(): List<com.example.wallpaperapp.domain.model.QuoteFont> = emptyList()
+        override fun observeCustomFonts(): kotlinx.coroutines.flow.Flow<List<com.example.wallpaperapp.domain.model.QuoteFont>> =
+            kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+        override suspend fun deleteCustomFont(id: String) {}
     }
 
     private lateinit var settingsRepository: FakeSettingsRepository
