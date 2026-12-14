@@ -43,7 +43,10 @@ class AppContainer(private val context: Context) {
     }
 
     val imageRepository: ImageRepository by lazy {
-        RoomImageRepository(database.imageDao())
+        RoomImageRepository(
+            imageDao = database.imageDao(),
+            importedImagesDir = java.io.File(context.applicationContext.filesDir, "imported_images")
+        )
     }
 
     val settingsRepository: SettingsRepository by lazy {

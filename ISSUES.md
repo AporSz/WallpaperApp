@@ -861,6 +861,17 @@ Stage extracted images in a temporary directory and collect parsed `newQuotes` i
 
 ### 75. Deleting imported images leaks files in `filesDir/imported_images/`, and custom fonts lack cleanup & backup
 
+> **Status:** ⚠️ Partially resolved — the **image-file-leak half is fixed**; the **custom-font half is deferred to #80** (font validation/naming), which it overlaps.
+>
+> **Image half (resolved):** `RoomImageRepository.deleteImage(id)` now deletes the backing file when, and only when, the stored URI is a `file://` URI genuinely inside `filesDir/imported_images/`. Both delete call sites (`PoolsViewModel.deleteImage` user-initiated, and `RotateWallpaperUseCase` permanent-URI pruning) route through `imageRepository.deleteImage(id)`, so putting the cleanup in the repository fixes both with one change; the `ImageRepository.deleteImage(id)` interface signature is unchanged.
+> - **No `Context` in the data layer:** `RoomImageRepository` gains a second constructor param `importedImagesDir: File` (not `Context`); `AppContainer` already has `context`, so it passes `File(context.applicationContext.filesDir, "imported_images")`. The repository stays framework-Context-free.
+> - **Ordering:** resolve the backing file first, delete the Room row, then best-effort delete the file. A file-deletion failure is logged (`Log.w`), never fatal — the row removal is the user-visible action and must not be blocked by a filesystem error. A missing/already-deleted file removes the row without throwing.
+> - **Safety / untrusted path:** a private `appOwnedFileForUri` returns the file only if its canonicalized path is strictly contained under the canonicalized `imported_images/` dir, so a crafted `file://…/../…` URI cannot escape and unlink an arbitrary file. `content://` (Photo-Picker, not app-owned) and any non-`file` scheme or out-of-dir path resolve to null and are never touched. The containment logic parses the `file://` path with `java.io.File` (no `android.net.Uri`), keeping it plain-JVM testable.
+> - **Tests:** 5 new plain-JVM tests in `RoomImageRepositoryTest` (hand-written `ImageDao` fake + real temp dir, no Room, no framework): (a) `file://` inside imported dir → row removed AND file deleted; (b) `content://` → row removed, no file touched; (c) `file://` outside imported dir → row removed, file untouched; (d) `..`-escape → row removed, victim file untouched; (e) missing backing file → row removed, no throw. Mutation-checked: disabling the delete fails (a); breaking the containment check fails (c) and (d). Suite: **60 tests, 0 failures** (was 55); `compileDebugKotlin`, `testDebugUnitTest`, `lint` all green under JDK 21.
+> - **Out of scope (noted as follow-up):** no orphan-sweeping/GC of pre-existing leaked files was added — that is a one-time migration over `imported_images/` and deserves its own task. This fix only guarantees that *new* deletes clean up their own file.
+>
+> **Font half (still open, deferred to #80):** `FontStorageManager` still copies imported fonts into `filesDir/fonts/` with no `deleteFont`/GC, and `ZipLibraryBackupRepository` still does not export/import custom fonts. This was intentionally left out of the #75 fix because it overlaps #80 (font validation and display-name handling) and should be done together there. The font bullet in Files/Evidence/Impact below remains valid and open.
+
 **Files:**
 - `ui/pools/PoolsViewModel.kt` (`deleteImage`, lines 141–150)
 - `data/repository/RoomImageRepository.kt` (`deleteImage`, lines 34–36)
