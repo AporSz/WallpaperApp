@@ -286,12 +286,39 @@ class DataStoreSettingsRepository(
         }
     }
 
-    private fun parseQueue(raw: String): List<String> {
-        if (raw.isBlank()) return emptyList()
-        return raw.split(",")
+    private fun parseQueue(raw: String): List<String> = ShuffleQueueCodec.decode(raw)
+
+    private fun formatQueue(queue: List<String>): String = ShuffleQueueCodec.encode(queue)
+}
+
+/**
+ * Serialization choke point for the shuffle-history queues (quote, image, font).
+ *
+ * New writes use a JSON array of strings (via org.json) so arbitrary ID content — including
+ * IDs that contain commas, such as custom-font file paths — round-trips without corruption.
+ *
+ * Reads are migration-tolerant: a value that does not parse as a JSON array is treated as a
+ * legacy comma-separated string and split on `,`. This is safe for every real ID shape
+ * (UUIDs, `builtin_*` ids, file paths), none of which is valid JSON-array text, so a legacy
+ * value is never mistaken for JSON. Writing JSON over a legacy value migrates it on next save;
+ * no destructive one-shot migration is performed.
+ */
+object ShuffleQueueCodec {
+
+    fun encode(queue: List<String>): String {
+        val array = org.json.JSONArray()
+        for (id in queue) array.put(id)
+        return array.toString()
     }
 
-    private fun formatQueue(queue: List<String>): String {
-        return queue.joinToString(",")
+    fun decode(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val array = org.json.JSONArray(raw)
+            List(array.length()) { array.getString(it) }
+        } catch (_: org.json.JSONException) {
+            // Legacy comma-separated format persisted before JSON encoding was introduced.
+            raw.split(",")
+        }
     }
 }

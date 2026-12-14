@@ -52,12 +52,17 @@ class RotateWallpaperUseCase(
             val textColorScheme = settingsRepository.observeTextColorScheme().first()
             val textGlowEnabled = settingsRepository.observeTextGlowEnabled().first()
 
+            // Hold the advanced font queue but DO NOT persist it here; it must only be
+            // committed if the wallpaper is actually applied, so all three shuffle queues
+            // (quote, image, font) advance together on success and stay in sync with what
+            // the user actually saw.
+            var updatedFontQueue: List<String>? = null
             val activeFontId = if (shuffleFonts) {
                 val fontQueue = settingsRepository.observeFontShuffleQueue().first()
                 val fontResult = fontShuffleEngine.selectNext(QuoteFont.BUILTIN_FONTS, fontQueue) { it.id }
                 if (fontResult != null) {
-                    val (selectedFont, updatedFontQueue) = fontResult
-                    settingsRepository.setFontShuffleQueue(updatedFontQueue)
+                    val (selectedFont, advancedFontQueue) = fontResult
+                    updatedFontQueue = advancedFontQueue
                     selectedFont.id
                 } else {
                     settingsRepository.observeQuoteFontId().first()
@@ -137,6 +142,7 @@ class RotateWallpaperUseCase(
             if (applied) {
                 settingsRepository.setQuoteShuffleQueue(updatedQuoteQueue)
                 settingsRepository.setImageShuffleQueue(updatedImageQueue)
+                updatedFontQueue?.let { settingsRepository.setFontShuffleQueue(it) }
                 Result.success(true)
             } else {
                 Result.failure(RuntimeException("System failed to apply wallpaper"))

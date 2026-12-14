@@ -1194,6 +1194,20 @@ Wrap `inputStream.use { ... }` around `putNextEntry` and `copyTo`, and resolve t
 
 ### 79. `RotateWallpaperUseCase` persists font shuffle queue prematurely, ignores custom fonts, and reads settings non-atomically
 
+> **Status:** ⚠️ Partially resolved — sub-points **1 and 4 fixed**; sub-points **2 and 3 deferred** (reasons below).
+>
+> **Sub-point 4 — queue serialization corruption (fixed):** `DataStoreSettingsRepository.formatQueue`/`parseQueue` now delegate to a new `ShuffleQueueCodec` object that JSON-encodes the queue as a `JSONArray` of strings (via `org.json`, already a dependency). All three shuffle queues (quote, image, font) flow through these two helpers, so the one change fixes all three — arbitrary ID content (including custom-font file paths containing commas) now round-trips without being split. **Migration-on-read:** `decode` first tries `JSONArray(raw)`; a value that isn't valid JSON-array text is treated as a legacy comma-separated string and split on `,`. This is unambiguous for every real ID shape (UUIDs, `builtin_*` ids, file paths — none is valid JSON-array text), so a legacy value is never mistaken for JSON and a lone legacy id reads back as a single element. New writes use JSON; legacy values migrate to JSON on their next save. No destructive one-shot migration.
+>
+> **Sub-point 1 — font queue persisted before apply (fixed):** `RotateWallpaperUseCase.invoke()` no longer calls `setFontShuffleQueue` during font selection. The advanced queue is held in a nullable local `updatedFontQueue` (set only when `shuffleFonts` is on and a selection occurred) and persisted via `updatedFontQueue?.let { settingsRepository.setFontShuffleQueue(it) }` inside the existing `if (applied)` block, alongside the quote and image queues — so all three advance together, only on a successful apply. The quote/image queue write ordering is unchanged (one line added to the success block). The `catch (CancellationException) { throw e }` guard, `RenderResult` handling, and the `renderedBitmap.recycle()` in `finally` are preserved.
+>
+> **Tests:** +10 plain-JVM tests, suite **70 (was 60), 0 failures**; `compileDebugKotlin`, `testDebugUnitTest`, `lint` green under JDK 21.
+> - `ShuffleQueueCodecTest` (8): round-trip of comma-bearing ids, normal UUIDs, empty list, single element; legacy comma string and legacy single id read back; blank → empty; JSON-not-comma-join guard. Mutation-checked (reverting `encode` to `joinToString(",")` fails the comma tests).
+> - `RotateWallpaperUseCaseTest` (2): font queue NOT persisted when `applyWallpaper` returns false, and NOT persisted when render yields no bitmap (also asserts quote/image queues stay empty). Mutation-checked (moving the font-queue write back into the selection block fails both).
+>
+> **Deferred (NOT done here):**
+> - **Sub-point 2 (custom fonts ignored in shuffle — only `QuoteFont.BUILTIN_FONTS` is shuffled):** deferred. It needs a custom-font source/enumeration and overlaps #80 (font validation/naming) and the deferred font half of #75; should be done together with those. Note that sub-point 4's JSON fix is a prerequisite that is now in place — once custom-font paths (which contain commas) enter the font queue, they will persist safely.
+> - **Sub-point 3 (non-atomic sequential `.first()` reads):** deferred as low-value/speculative. It would require adding an `observeRenderConfig()` snapshot API to `SettingsRepository`; the current per-field reads are not a known source of bugs, so changing it now is churn without demonstrated benefit (YAGNI).
+
 **Files:**
 - `domain/usecase/RotateWallpaperUseCase.kt` (lines 44–66, 119–120)
 - `data/repository/DataStoreSettingsRepository.kt` (lines 289–296)

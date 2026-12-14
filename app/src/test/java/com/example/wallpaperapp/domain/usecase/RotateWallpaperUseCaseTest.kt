@@ -296,4 +296,41 @@ class RotateWallpaperUseCaseTest {
         assertTrue(result.isSuccess)
         assertTrue(settingsRepository.observeFontShuffleQueue().first().isNotEmpty())
     }
+
+    // Issue #79 part B: all three shuffle queues must advance only on a successful apply.
+    @Test
+    fun `invoke does NOT persist font shuffle queue when apply fails`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+        settingsRepository.setShuffleFonts(true)
+        applier.shouldApplySucceed = false
+
+        val result = useCase()
+
+        assertTrue(result.isFailure)
+        // Font bag must not advance when the wallpaper was never applied, matching the
+        // quote/image queues (which also stay empty on failure).
+        assertTrue(
+            "font queue must stay empty on apply failure",
+            settingsRepository.observeFontShuffleQueue().first().isEmpty()
+        )
+        assertTrue(settingsRepository.quoteQueue.isEmpty())
+        assertTrue(settingsRepository.imageQueue.isEmpty())
+    }
+
+    @Test
+    fun `invoke does NOT persist font shuffle queue when render yields no bitmap`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+        settingsRepository.setShuffleFonts(true)
+        renderer.resultToReturn = RenderResult.TransientError(RuntimeException("render failed"))
+
+        val result = useCase()
+
+        assertTrue(result.isFailure)
+        assertTrue(
+            "font queue must stay empty when nothing was rendered/applied",
+            settingsRepository.observeFontShuffleQueue().first().isEmpty()
+        )
+    }
 }
