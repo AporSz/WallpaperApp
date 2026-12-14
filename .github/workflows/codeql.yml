@@ -31,8 +31,8 @@ jobs:
         with:
           languages: java-kotlin
 
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
+      - name: Build (debug only — avoids release signing)
+        run: ./gradlew compileDebugKotlin --no-daemon
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
