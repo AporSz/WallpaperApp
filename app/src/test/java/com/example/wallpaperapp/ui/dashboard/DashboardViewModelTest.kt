@@ -172,6 +172,7 @@ class DashboardViewModelTest {
         override fun observeCustomFonts(): kotlinx.coroutines.flow.Flow<List<com.example.wallpaperapp.domain.model.QuoteFont>> =
             kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         override suspend fun deleteCustomFont(id: String) {}
+        override suspend fun resolveFontPath(fontId: String): String? = null
     }
 
     private lateinit var settingsRepository: FakeSettingsRepository
@@ -202,6 +203,7 @@ class DashboardViewModelTest {
             wallpaperRenderer = FakeWallpaperRenderer(),
             wallpaperApplier = FakeWallpaperApplier(),
             fontShuffleEngine = FakeShuffleEngine<QuoteFont>(),
+            fontRepository = fontRepository,
             dispatcher = testDispatcher
         )
 

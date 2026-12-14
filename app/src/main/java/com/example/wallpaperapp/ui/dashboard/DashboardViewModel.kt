@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -39,6 +41,7 @@ sealed interface ApplyState {
     data class Error(val message: String) : ApplyState
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DashboardViewModel(
     private val settingsRepository: SettingsRepository,
     private val wallpaperScheduler: WallpaperScheduler,
@@ -76,6 +79,20 @@ class DashboardViewModel(
 
     val landscapeHandlingModeState: StateFlow<LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LandscapeHandlingMode.ROTATE_90_CW)
+
+    /** Registered custom fonts, for the font selector (BUILTIN_FONTS + these). */
+    val customFontsState: StateFlow<List<com.example.wallpaperapp.domain.model.QuoteFont>> =
+        fontRepository.observeCustomFonts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Resolved custom-font file path for the active font id, as derived state. Uses the SAME
+     * [FontRepository.resolveFontPath] as the render path, so previews match the wallpaper.
+     */
+    val customFontPathState: StateFlow<String?> =
+        combine(settingsRepository.observeQuoteFontId(), fontRepository.observeCustomFonts()) { id, _ -> id }
+            .mapLatest { id -> fontRepository.resolveFontPath(id) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _applyState = MutableStateFlow<ApplyState>(ApplyState.Idle)
     val applyState: StateFlow<ApplyState> = _applyState.asStateFlow()
@@ -294,12 +311,10 @@ class DashboardViewModel(
         viewModelScope.launch {
             try {
                 val font = fontRepository.saveCustomFont(uriString)
-                if (font?.customFilePath != null) {
-                    // Prompt 1 keeps the legacy downstream id form (custom_<absolutePath>) so
-                    // QuoteFont.findById still resolves the path for rendering. Prompt 2 will
-                    // switch consumers to the registry's custom_<uuid> id (font.id).
-                    val fontId = "custom_${font.customFilePath}"
-                    settingsRepository.setQuoteFontId(fontId)
+                if (font != null) {
+                    // Persist the registry id (custom_<uuid>); resolution to a file path now
+                    // happens via the shared FontRepository.resolveFontPath.
+                    settingsRepository.setQuoteFontId(font.id)
                     _message.emit("Font imported successfully!")
                 } else {
                     _message.emit("Failed to import font: invalid or unsupported file format")

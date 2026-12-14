@@ -989,6 +989,14 @@ Sync `localRect` from `savedRect` only when `!isDragging` (via `LaunchedEffect(s
 
 ### 85. `ZoneEditorViewModel` samples never update reactively, and custom fonts cannot be re-selected once switched
 
+> **Status:** ⚠️ Partially resolved — sub-point **2 fixed** (custom fonts are now selectable/re-selectable); sub-points **1 and 3 remain open**.
+>
+> **Sub-point 2 (fixed, Prompt 2 of the font effort):** the Dashboard font dropdown and the Font Preview chip row now iterate `QuoteFont.BUILTIN_FONTS + observeCustomFonts()` (via `DashboardViewModel.customFontsState`), so an imported custom font stays listed and re-selectable after switching to a built-in — no re-import needed, no duplicate `filesDir/fonts/` files from re-selection. This builds on the Prompt-1 registry: custom fonts have stable `custom_<uuid>` ids and real display names, and selecting one persists `font.id`. Resolution of that id to a file path for both previews and the renderer goes through the single shared `CustomFontResolver.resolvePath` (exposed as `FontRepository.resolveFontPath` and as `customFontPathState` derived state on the Dashboard/Zone/Pools ViewModels) — the parity guarantee.
+>
+> **Still open:** sub-point **1** — `ZoneEditorViewModel.loadSamples()` is still a one-shot `getAllQuotes()`/`getAllImages()` in `init`, so sample quote/image don't update reactively when pools change; sub-point **3** — `FontPreviewScreen` still lacks a Close button and no error snackbar is shown when `importCustomFont` returns null. Both are listing-only/UX items unrelated to the custom-font render wiring and are left for a focused UI pass.
+>
+> **Parity caveat (manual gate):** unit tests prove previews and the renderer receive the same path from `CustomFontResolver` (`CustomFontResolverTest`, 8 cases incl. deleted-uuid→fallback, legacy-path, containment; mutation-checked), but they cannot prove the path renders identically — `Typeface.createFromFile` and on-screen rendering are not plain-JVM testable. **On-device check required:** import a custom font, then confirm the Zone, Color, Font, and Pools previews AND the applied wallpaper all show that same typeface.
+
 **Files:**
 - `ui/zone/ZoneEditorViewModel.kt` (`loadSamples`, lines 56–74)
 - `ui/dashboard/DashboardScreen.kt` (lines 294–308)

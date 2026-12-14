@@ -12,6 +12,7 @@ import com.example.wallpaperapp.domain.model.TextColorScheme
 import com.example.wallpaperapp.domain.model.TextOrientation
 import com.example.wallpaperapp.domain.model.WallpaperImage
 import com.example.wallpaperapp.domain.repository.ImageRepository
+import com.example.wallpaperapp.domain.repository.FontRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
 import kotlinx.coroutines.CancellationException
@@ -20,14 +21,18 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PoolsViewModel(
     private val quoteRepository: QuoteRepository,
     private val imageRepository: ImageRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val fontRepository: FontRepository
 ) : ViewModel() {
 
     val quotesState: StateFlow<List<Quote>> = quoteRepository.observeAllQuotes()
@@ -59,6 +64,12 @@ class PoolsViewModel(
 
     val textGlowEnabledState: StateFlow<Boolean> = settingsRepository.observeTextGlowEnabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** Resolved custom-font path for the active id (shared resolver → preview/render parity). */
+    val customFontPathState: StateFlow<String?> =
+        combine(settingsRepository.observeQuoteFontId(), fontRepository.observeCustomFonts()) { id, _ -> id }
+            .mapLatest { id -> fontRepository.resolveFontPath(id) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _message = MutableSharedFlow<String>()
     val message: SharedFlow<String> = _message.asSharedFlow()
@@ -165,11 +176,12 @@ class PoolsViewModel(
     class Factory(
         private val quoteRepository: QuoteRepository,
         private val imageRepository: ImageRepository,
-        private val settingsRepository: SettingsRepository
+        private val settingsRepository: SettingsRepository,
+        private val fontRepository: FontRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return PoolsViewModel(quoteRepository, imageRepository, settingsRepository) as T
+            return PoolsViewModel(quoteRepository, imageRepository, settingsRepository, fontRepository) as T
         }
     }
 }

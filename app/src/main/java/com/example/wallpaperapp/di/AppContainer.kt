@@ -93,7 +93,8 @@ class AppContainer(private val context: Context) {
             imageShuffleEngine = imageShuffleEngine,
             wallpaperRenderer = wallpaperRenderer,
             wallpaperApplier = wallpaperApplier,
-            fontShuffleEngine = fontShuffleEngine
+            fontShuffleEngine = fontShuffleEngine,
+            fontRepository = fontRepository
         )
     }
 

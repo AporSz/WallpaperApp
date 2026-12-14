@@ -69,9 +69,18 @@ fun FontPreviewScreen(
     val textGlowEnabled by dashboardViewModel.textGlowEnabledState.collectAsState()
     val landscapeMode by zoneEditorViewModel.landscapeHandlingModeState.collectAsState()
 
+    val customFonts by dashboardViewModel.customFontsState.collectAsState()
+    val savedCustomFontPath by dashboardViewModel.customFontPathState.collectAsState()
+
     var previewFontId by remember(currentSavedFontId) { mutableStateOf(currentSavedFontId) }
     var previewIsBold by remember(savedIsBold) { mutableStateOf(savedIsBold) }
     var previewIsItalic by remember(savedIsItalic) { mutableStateOf(savedIsItalic) }
+
+    // Path for the font currently being previewed. A custom chip corresponds to a registry
+    // QuoteFont that already carries its file path; for the initially-saved id (which may be
+    // a legacy custom_<path>) fall back to the ViewModel's shared-resolver result.
+    val previewCustomFontPath = customFonts.firstOrNull { it.id == previewFontId }?.customFilePath
+        ?: if (previewFontId == currentSavedFontId) savedCustomFontPath else null
 
     val rect by zoneEditorViewModel.normalizedRect.collectAsState()
     val orientation by zoneEditorViewModel.textOrientation.collectAsState()
@@ -132,7 +141,7 @@ fun FontPreviewScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    QuoteFont.BUILTIN_FONTS.forEach { font ->
+                    (QuoteFont.BUILTIN_FONTS + customFonts).forEach { font ->
                         FilterChip(
                             selected = previewFontId == font.id,
                             onClick = { previewFontId = font.id },
@@ -259,7 +268,8 @@ fun FontPreviewScreen(
                     textColorArgb = contrastResult.textColorArgb,
                     shadowColorArgb = contrastResult.shadowColorArgb,
                     scaledDensity = density.density,
-                    textGlowEnabled = textGlowEnabled
+                    textGlowEnabled = textGlowEnabled,
+                    customFontPath = previewCustomFontPath
                 )
             }
         }

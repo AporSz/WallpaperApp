@@ -20,4 +20,12 @@ interface FontRepository {
 
     /** Removes the registry row for [id]. (File deletion lands in a later step — see #75.) */
     suspend fun deleteCustomFont(id: String)
+
+    /**
+     * Resolves a stored `quoteFontId` to a custom-font file path, or null for a built-in id,
+     * an unknown/deleted registry id, or a genuinely missing legacy path. Shared by the
+     * render path and the preview ViewModels so both resolve identically (see
+     * [com.example.wallpaperapp.domain.model.CustomFontResolver]).
+     */
+    suspend fun resolveFontPath(fontId: String): String?
 }

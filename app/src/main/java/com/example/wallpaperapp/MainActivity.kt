@@ -78,7 +78,8 @@ class MainActivity : ComponentActivity() {
             ZoneEditorViewModel.Factory(
                 settingsRepository = container.settingsRepository,
                 quoteRepository = container.quoteRepository,
-                imageRepository = container.imageRepository
+                imageRepository = container.imageRepository,
+                fontRepository = container.fontRepository
             )
         }
 
@@ -86,7 +87,8 @@ class MainActivity : ComponentActivity() {
             PoolsViewModel.Factory(
                 quoteRepository = container.quoteRepository,
                 imageRepository = container.imageRepository,
-                settingsRepository = container.settingsRepository
+                settingsRepository = container.settingsRepository,
+                fontRepository = container.fontRepository
             )
         }
 

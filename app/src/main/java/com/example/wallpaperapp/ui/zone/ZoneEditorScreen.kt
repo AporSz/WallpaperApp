@@ -58,6 +58,7 @@ fun ZoneEditorScreen(
 
     val orientation by viewModel.textOrientation.collectAsState()
     val activeFontId by viewModel.quoteFontId.collectAsState()
+    val activeCustomFontPath by viewModel.customFontPathState.collectAsState()
     val isBold by viewModel.isBoldState.collectAsState()
     val isItalic by viewModel.isItalicState.collectAsState()
     val activeColorScheme by viewModel.textColorSchemeState.collectAsState()
@@ -233,7 +234,8 @@ fun ZoneEditorScreen(
                     textColorArgb = contrastResult.textColorArgb,
                     shadowColorArgb = contrastResult.shadowColorArgb,
                     scaledDensity = density.density,
-                    textGlowEnabled = textGlowEnabled
+                    textGlowEnabled = textGlowEnabled,
+                    customFontPath = activeCustomFontPath
                 )
             }
 

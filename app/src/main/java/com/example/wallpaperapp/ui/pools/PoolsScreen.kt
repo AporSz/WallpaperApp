@@ -115,6 +115,7 @@ fun PoolsScreen(
     val rect by viewModel.rectState.collectAsState()
     val orientation by viewModel.orientationState.collectAsState()
     val fontId by viewModel.fontIdState.collectAsState()
+    val customFontPath by viewModel.customFontPathState.collectAsState()
     val isBold by viewModel.isBoldState.collectAsState()
     val isItalic by viewModel.isItalicState.collectAsState()
     val textColorScheme by viewModel.textColorSchemeState.collectAsState()
@@ -146,6 +147,7 @@ fun PoolsScreen(
             rect = rect,
             orientation = orientation,
             fontId = fontId,
+            customFontPath = customFontPath,
             isBold = isBold,
             isItalic = isItalic,
             landscapeMode = landscapeMode,
@@ -461,6 +463,7 @@ fun PoolItemFullScreenPreview(
     rect: NormalizedRect,
     orientation: TextOrientation,
     fontId: String,
+    customFontPath: String?,
     isBold: Boolean,
     isItalic: Boolean,
     landscapeMode: LandscapeHandlingMode,
@@ -654,7 +657,8 @@ fun PoolItemFullScreenPreview(
                     textColorArgb = contrastResult.textColorArgb,
                     shadowColorArgb = contrastResult.shadowColorArgb,
                     scaledDensity = density.density,
-                    textGlowEnabled = textGlowEnabled
+                    textGlowEnabled = textGlowEnabled,
+                    customFontPath = customFontPath
                 )
             }
         }

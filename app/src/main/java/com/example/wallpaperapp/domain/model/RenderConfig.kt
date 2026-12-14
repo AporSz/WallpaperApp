@@ -6,6 +6,7 @@ data class RenderConfig(
     val minFontSizeSp: Float = 12.0f,
     val textOrientation: TextOrientation = TextOrientation.HORIZONTAL,
     val fontId: String = "builtin_sans",
+    val customFontPath: String? = null,
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
     val landscapeHandlingMode: LandscapeHandlingMode = LandscapeHandlingMode.ROTATE_90_CW,

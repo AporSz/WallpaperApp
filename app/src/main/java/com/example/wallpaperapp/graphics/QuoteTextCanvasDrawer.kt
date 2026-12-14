@@ -34,7 +34,7 @@ object QuoteTextCanvasDrawer {
 
     private val fontSizeCache = LruCache<FontSizeCacheKey, Float>(50)
 
-    fun resolveTypeface(fontId: String, isBold: Boolean, isItalic: Boolean): Typeface? {
+    fun resolveTypeface(fontId: String, isBold: Boolean, isItalic: Boolean, customFontPath: String? = null): Typeface? {
         return try {
             val baseTypeface = when (fontId) {
                 "builtin_sans" -> Typeface.SANS_SERIF
@@ -50,13 +50,11 @@ object QuoteTextCanvasDrawer {
                 "builtin_sans_light" -> Typeface.create("sans-serif-light", Typeface.NORMAL)
                 "builtin_serif_italic" -> Typeface.create("serif", Typeface.ITALIC)
                 else -> {
-                    val filePath = if (fontId.startsWith("custom_")) {
-                        fontId.removePrefix("custom_")
-                    } else {
-                        fontId
-                    }
-                    val file = File(filePath)
-                    if (file.exists() && file.length() > 0) {
+                    // Custom font: the path is resolved upstream (shared CustomFontResolver)
+                    // and handed in as customFontPath. The drawer stays registry-agnostic.
+                    // A null path or a missing file falls back to sans-serif.
+                    val file = customFontPath?.let { File(it) }
+                    if (file != null && file.exists() && file.length() > 0) {
                         Typeface.createFromFile(file)
                     } else {
                         Typeface.SANS_SERIF
@@ -100,14 +98,15 @@ object QuoteTextCanvasDrawer {
         textColorArgb: Int,
         shadowColorArgb: Int,
         scaledDensity: Float,
-        textGlowEnabled: Boolean = false
+        textGlowEnabled: Boolean = false,
+        customFontPath: String? = null
     ) {
         val boxWidthPx = (rightPx - leftPx).toInt().coerceAtLeast(50)
         val boxHeightPx = (bottomPx - topPx).toInt().coerceAtLeast(50)
 
         val scaleFactor = (minOf(boxWidthPx, boxHeightPx) / 500f).coerceIn(0.5f, 4.0f)
 
-        val resolvedTypeface = resolveTypeface(fontId, isBold, isItalic)
+        val resolvedTypeface = resolveTypeface(fontId, isBold, isItalic, customFontPath)
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = textColorArgb
             if (textGlowEnabled) {

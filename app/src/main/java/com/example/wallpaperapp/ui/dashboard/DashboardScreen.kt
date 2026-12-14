@@ -139,7 +139,13 @@ fun DashboardScreen(
         intervals.find { it.first == schedule.intervalMinutes }?.second ?: "${schedule.intervalMinutes} Mins"
     }
 
-    val selectedFont = remember(activeFontId) { QuoteFont.findById(activeFontId) }
+    val customFonts by viewModel.customFontsState.collectAsState()
+    val allFonts = remember(customFonts) { QuoteFont.BUILTIN_FONTS + customFonts }
+    // Resolve the label from the combined list (real display name for custom fonts);
+    // fall back to findById for builtins / legacy ids not present in the registry list.
+    val selectedFont = remember(activeFontId, allFonts) {
+        allFonts.firstOrNull { it.id == activeFontId } ?: QuoteFont.findById(activeFontId)
+    }
 
     fun checkAndRequestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -310,7 +316,7 @@ fun DashboardScreen(
                         expanded = isFontDropdownExpanded,
                         onDismissRequest = { isFontDropdownExpanded = false }
                     ) {
-                        QuoteFont.BUILTIN_FONTS.forEach { font ->
+                        allFonts.forEach { font ->
                             DropdownMenuItem(
                                 text = { Text(font.name) },
                                 onClick = {

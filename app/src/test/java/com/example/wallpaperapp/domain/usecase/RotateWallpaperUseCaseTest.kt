@@ -206,8 +206,17 @@ class RotateWallpaperUseCaseTest {
             imageShuffleEngine = ShuffleBagEngine(),
             wallpaperRenderer = renderer,
             wallpaperApplier = applier,
-            fontShuffleEngine = ShuffleBagEngine()
+            fontShuffleEngine = ShuffleBagEngine(),
+            fontRepository = FakeFontRepository()
         )
+    }
+
+    private class FakeFontRepository : com.example.wallpaperapp.domain.repository.FontRepository {
+        override suspend fun saveCustomFont(uriString: String): com.example.wallpaperapp.domain.model.QuoteFont? = null
+        override suspend fun getCustomFonts(): List<com.example.wallpaperapp.domain.model.QuoteFont> = emptyList()
+        override fun observeCustomFonts(): Flow<List<com.example.wallpaperapp.domain.model.QuoteFont>> = MutableStateFlow(emptyList())
+        override suspend fun deleteCustomFont(id: String) {}
+        override suspend fun resolveFontPath(fontId: String): String? = null
     }
 
     @Test

@@ -21,6 +21,9 @@ class FontStorageManager(
     /** Result of a successful save: the on-disk path and the resolved display name. */
     data class SavedFont(val filePath: String, val displayName: String)
 
+    /** Directory where custom fonts are stored; used for #75-style containment checks. */
+    val fontsDir: File get() = File(context.filesDir, "fonts")
+
     /**
      * Copies the font at [uriString] into filesDir/fonts/, validates it, and returns the
      * stored path + a display name. Returns null (and cleans up the temp file) if the file

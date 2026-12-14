@@ -8,6 +8,7 @@ import com.example.wallpaperapp.domain.model.NormalizedRect
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.TextColorScheme
 import com.example.wallpaperapp.domain.model.TextOrientation
+import com.example.wallpaperapp.domain.repository.FontRepository
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
@@ -16,13 +17,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ZoneEditorViewModel(
     private val settingsRepository: SettingsRepository,
     private val quoteRepository: QuoteRepository,
-    private val imageRepository: ImageRepository
+    private val imageRepository: ImageRepository,
+    private val fontRepository: FontRepository
 ) : ViewModel() {
 
     val normalizedRect: StateFlow<NormalizedRect> = settingsRepository.observeNormalizedRect()
@@ -48,6 +53,12 @@ class ZoneEditorViewModel(
 
     val landscapeHandlingModeState: StateFlow<LandscapeHandlingMode> = settingsRepository.observeLandscapeHandlingMode()
         .stateIn(viewModelScope, SharingStarted.Eagerly, LandscapeHandlingMode.ROTATE_90_CW)
+
+    /** Resolved custom-font path for the active id (shared resolver → preview/render parity). */
+    val customFontPathState: StateFlow<String?> =
+        combine(settingsRepository.observeQuoteFontId(), fontRepository.observeCustomFonts()) { id, _ -> id }
+            .mapLatest { id -> fontRepository.resolveFontPath(id) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _sampleQuote = MutableStateFlow<Quote?>(null)
     val sampleQuote: StateFlow<Quote?> = _sampleQuote.asStateFlow()
@@ -108,11 +119,12 @@ class ZoneEditorViewModel(
     class Factory(
         private val settingsRepository: SettingsRepository,
         private val quoteRepository: QuoteRepository,
-        private val imageRepository: ImageRepository
+        private val imageRepository: ImageRepository,
+        private val fontRepository: FontRepository
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return ZoneEditorViewModel(settingsRepository, quoteRepository, imageRepository) as T
+            return ZoneEditorViewModel(settingsRepository, quoteRepository, imageRepository, fontRepository) as T
         }
     }
 }

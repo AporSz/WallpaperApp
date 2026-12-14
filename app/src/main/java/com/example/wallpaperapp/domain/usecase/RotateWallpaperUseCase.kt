@@ -9,6 +9,7 @@ import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.QuoteFont
 import com.example.wallpaperapp.domain.model.RenderConfig
 import com.example.wallpaperapp.domain.model.WallpaperImage
+import com.example.wallpaperapp.domain.repository.FontRepository
 import com.example.wallpaperapp.domain.repository.ImageRepository
 import com.example.wallpaperapp.domain.repository.QuoteRepository
 import com.example.wallpaperapp.domain.repository.SettingsRepository
@@ -27,6 +28,7 @@ class RotateWallpaperUseCase(
     private val wallpaperRenderer: WallpaperRenderer<Any, Bitmap>,
     private val wallpaperApplier: WallpaperApplier<Bitmap>,
     private val fontShuffleEngine: ShuffleEngine<QuoteFont>,
+    private val fontRepository: FontRepository,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
 
@@ -71,6 +73,10 @@ class RotateWallpaperUseCase(
                 settingsRepository.observeQuoteFontId().first()
             }
 
+            // Resolve a custom-font file path via the SHARED resolver (same code the preview
+            // ViewModels use), so the applied wallpaper and the previews pick the same file.
+            val activeCustomFontPath = fontRepository.resolveFontPath(activeFontId)
+
             val quoteQueue = settingsRepository.observeQuoteShuffleQueue().first()
             val imageQueue = settingsRepository.observeImageShuffleQueue().first()
 
@@ -96,6 +102,7 @@ class RotateWallpaperUseCase(
                     targetRect = rect,
                     textOrientation = orientation,
                     fontId = activeFontId,
+                    customFontPath = activeCustomFontPath,
                     isBold = isBold,
                     isItalic = isItalic,
                     landscapeHandlingMode = landscapeHandlingMode,

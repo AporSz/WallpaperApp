@@ -86,7 +86,8 @@ class CanvasWallpaperRenderer(
                 textColorArgb = contrastResult.textColorArgb,
                 shadowColorArgb = contrastResult.shadowColorArgb,
                 scaledDensity = displayMetrics.density,
-                textGlowEnabled = config.textGlowEnabled
+                textGlowEnabled = config.textGlowEnabled,
+                customFontPath = config.customFontPath
             )
 
             RenderResult.Success(compositeBitmap)

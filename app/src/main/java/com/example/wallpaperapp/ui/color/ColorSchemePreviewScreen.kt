@@ -81,6 +81,7 @@ fun ColorSchemePreviewScreen(
     val rect by zoneEditorViewModel.normalizedRect.collectAsState()
     val orientation by zoneEditorViewModel.textOrientation.collectAsState()
     val fontId by dashboardViewModel.quoteFontId.collectAsState()
+    val customFontPath by dashboardViewModel.customFontPathState.collectAsState()
     val isBold by dashboardViewModel.isBoldState.collectAsState()
     val isItalic by dashboardViewModel.isItalicState.collectAsState()
 
@@ -270,7 +271,8 @@ fun ColorSchemePreviewScreen(
                     textColorArgb = contrastResult.textColorArgb,
                     shadowColorArgb = contrastResult.shadowColorArgb,
                     scaledDensity = density.density,
-                    textGlowEnabled = previewTextGlow
+                    textGlowEnabled = previewTextGlow,
+                    customFontPath = customFontPath
                 )
             }
         }

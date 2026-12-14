@@ -3,6 +3,7 @@ package com.example.wallpaperapp.data.repository
 import com.example.wallpaperapp.data.local.FontStorageManager
 import com.example.wallpaperapp.data.local.db.CustomFontDao
 import com.example.wallpaperapp.data.local.db.CustomFontEntity
+import com.example.wallpaperapp.domain.model.CustomFontResolver
 import com.example.wallpaperapp.domain.model.FontType
 import com.example.wallpaperapp.domain.model.QuoteFont
 import com.example.wallpaperapp.domain.repository.FontRepository
@@ -45,5 +46,13 @@ class RoomFontRepository(
         // Row-only removal for now. Backing-file cleanup under filesDir/fonts/ (with the
         // #75 canonical-containment check) lands in a later step.
         customFontDao.deleteById(id)
+    }
+
+    override suspend fun resolveFontPath(fontId: String): String? {
+        return CustomFontResolver.resolvePath(
+            fontId = fontId,
+            customFonts = getCustomFonts(),
+            fontsDir = fontStorageManager.fontsDir
+        )
     }
 }
