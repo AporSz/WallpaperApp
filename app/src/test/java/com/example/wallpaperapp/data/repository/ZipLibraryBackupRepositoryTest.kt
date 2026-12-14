@@ -81,4 +81,59 @@ class ZipLibraryBackupRepositoryTest {
         assertEquals(specialQuote.text, parsed[0].text)
         assertEquals(specialQuote.author, parsed[0].author)
     }
+
+    // Issue #76: dedupKey must normalize text + author identically for DB and intra-ZIP dedup.
+    @Test
+    fun jsonBackupHelper_dedupKey_normalizesAndDistinguishes() {
+        // Trimming: surrounding whitespace collapses to the same key.
+        assertEquals(
+            JsonBackupHelper.dedupKey("Carpe diem", "Horace"),
+            JsonBackupHelper.dedupKey("  Carpe diem  ", "  Horace  ")
+        )
+        // Different author -> different key.
+        assertFalse(
+            JsonBackupHelper.dedupKey("Carpe diem", "Horace") ==
+                JsonBackupHelper.dedupKey("Carpe diem", "Someone Else")
+        )
+        // Null author is distinct from a present author.
+        assertFalse(
+            JsonBackupHelper.dedupKey("Carpe diem", null) ==
+                JsonBackupHelper.dedupKey("Carpe diem", "Horace")
+        )
+    }
+
+    // Issue #76: copyUpTo must be a bounded copy — true when it fits, false (no OOM) when over cap.
+    @Test
+    fun jsonBackupHelper_copyUpTo_returnsTrueWithinCapAndCopiesAll() {
+        val payload = ByteArray(1000) { (it % 251).toByte() }
+        val out = java.io.ByteArrayOutputStream()
+
+        val withinCap = JsonBackupHelper.copyUpTo(payload.inputStream(), out, maxBytes = 5000L)
+
+        assertTrue(withinCap)
+        assertTrue(out.toByteArray().contentEquals(payload))
+    }
+
+    @Test
+    fun jsonBackupHelper_copyUpTo_returnsFalseWhenSourceExceedsCap() {
+        val payload = ByteArray(10_000) { 1 }
+        val out = java.io.ByteArrayOutputStream()
+
+        val withinCap = JsonBackupHelper.copyUpTo(payload.inputStream(), out, maxBytes = 4096L)
+
+        assertFalse(withinCap)
+        // Bounded: never buffers wildly past the cap (cap + at most one 8 KB read chunk).
+        assertTrue(out.size() <= 4096 + 8 * 1024)
+    }
+
+    @Test
+    fun jsonBackupHelper_copyUpTo_exactlyAtCapFits() {
+        val payload = ByteArray(4096) { 7 }
+        val out = java.io.ByteArrayOutputStream()
+
+        val withinCap = JsonBackupHelper.copyUpTo(payload.inputStream(), out, maxBytes = 4096L)
+
+        assertTrue(withinCap)
+        assertEquals(4096, out.size())
+    }
 }

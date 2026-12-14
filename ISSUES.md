@@ -882,6 +882,20 @@ When deleting a `WallpaperImage` whose URI scheme is `file` inside `filesDir/imp
 
 ### 76. `ZipLibraryBackupRepository.importLibrary` lacks size/integrity guards, intra-ZIP deduplication, and quote ID collision safety
 
+> **Status:** ✅ Resolved — Added size/integrity guards to `importLibrary` without re-architecting the #74 atomic-staging/commit-after-clean-read flow (which already covers the temp staging, DB-level text+author dedup, and fresh-UUID assignment). Fixed the four sub-points that were still open; the ID-collision half of sub-point 4 was already handled by #74 (imported images get fresh UUIDs; `QuoteDao.OnConflictStrategy` and Room entities untouched per scope).
+>
+> **What changed (evidence sub-points 1–4):**
+> 1. **Byte cap on `quotes.json`:** added a bounded-copy helper `JsonBackupHelper.copyUpTo(input, output, maxBytes)` that copies at most `maxBytes` and returns `false` if the source exceeds the cap (so a ZIP-bomb entry cannot OOM the process). `quotes.json` is read via `copyUpTo(..., MAX_QUOTES_JSON_BYTES = 5 MB)`; over-cap returns `Result.failure(...)` (treats the whole import as failed, as instructed).
+> 2. **Image validation:** each `images/` entry is bounded-copied with `MAX_IMAGE_BYTES = 50 MB` (over-cap → delete temp file, `skippedImagesCount++`), then validated with a new private `isDecodableImage(file)` that does a `BitmapFactory.Options(inJustDecodeBounds = true)` decode; if `outWidth <= 0 || outHeight <= 0` (0-byte, non-image, or corrupt) the temp file is discarded and `skippedImagesCount++`, and it is NOT registered as a `WallpaperImage`.
+> 3. **Empty/unrelated ZIP → failure:** `sawQuotesEntry` / `sawImagesEntry` flags track whether any recognized entry was seen; after the whole ZIP is read, if nothing relevant to the requested scope was present (`QUOTES_ONLY` → no `quotes.json`; `IMAGES_ONLY` → no `images/`; `BOTH` → neither) it returns `Result.failure(...)` with a clear message instead of `Result.success(ImportSummary(0,0,0,0))`. A recognized-but-empty/all-skipped archive is still a legitimate zero-count success. `QUOTES_ONLY` does not fail merely for lacking images (and vice versa).
+> 4. **Intra-ZIP duplicate quotes:** replaced the once-built `existingKeys` with a mutable `seenKeys` seeded from the DB and extended with each accepted quote's key, so two identical quotes within the same backup are now deduped (second counted as `skippedDuplicateQuotesCount`). The dedup key was extracted to a pure helper `JsonBackupHelper.dedupKey(text, author)` so DB and intra-ZIP dedup share one definition.
+>
+> **Preserved from #74:** the `catch (CancellationException) { throw e }` guard (#65), the `finally` staging-dir cleanup, the commit-after-clean-read ordering, and fresh-UUID image IDs.
+>
+> **Return-contract note:** the empty-ZIP change makes `importLibrary` return `Result.failure` for an unrecognized archive. The sole caller, `DashboardViewModel.importLibrary`, already uses `result.fold(onSuccess, onFailure)` and emits a snackbar on either branch, so the user now sees "Import failed: …" instead of a misleading "Import complete! (0 quotes, 0 images)". No signature change; no ripple to other callers.
+>
+> **Tests:** added 4 plain-JVM unit tests in `ZipLibraryBackupRepositoryTest` for the two pure helpers that were extracted (a clean, justified seam): `copyUpTo` within-cap (copies all, returns true), over-cap (returns false, output bounded to cap + one read chunk — no runaway buffering), exactly-at-cap (fits); and `dedupKey` (trim-normalization, author-distinction, null-vs-present author). Mutation-checked: breaking the `copyUpTo` cap condition fails the over-cap test. Suite: **55 tests, 0 failures** (was 51) under JDK 21; `compileDebugKotlin`, `testDebugUnitTest`, and `lint` all green. **Not unit-tested (no Robolectric/instrumented suite, same limitation stated for #65/#93):** `isDecodableImage` (needs real `BitmapFactory`) and the end-to-end `importLibrary` flow (needs `Uri`/`ContentResolver`); these were verified by code review. The byte-cap and seen-keys logic ARE covered via the extracted helpers.
+
 **File:** `data/repository/ZipLibraryBackupRepository.kt` (`importLibrary`, lines 140–219)
 
 **Evidence:**
@@ -896,6 +910,8 @@ Enforce per-entry byte limits (e.g., 5 MB for `quotes.json`, 50 MB for images), 
 ---
 
 ### 77. `JsonBackupHelper` fallback regex and `unescapeJson` corrupt quotes with special characters
+
+> **Status:** ✅ Resolved (verified fixed in code — not newly changed here) — This finding is stale: none of the four described defects exist in the current `JsonBackupHelper`. `serializeQuotes` and `parseQuotes` use `org.json.JSONArray`/`JSONObject` exclusively for both serialization and parsing — there is no `parseQuotesFallback` regex and no `unescapeJson`/`escapeJson` (sub-points 1, 2, 4 do not apply). `parseQuotes` reads the author via `if (obj.isNull("author")) null else obj.optString(...)` and assigns a fresh `UUID` when `id` is blank (`obj.optString("id", UUID...).ifBlank { UUID... }`), so the `optString` "null"-literal problem in sub-point 3 does not occur. Round-trip of newlines, double-quotes, and backslashes is covered by the existing test `ZipLibraryBackupRepositoryTest.jsonBackupHelper_serializeAndParse_handlesSpecialCharacters`. Marked resolved as a verification during the #76 work; no code change was required.
 
 **File:** `data/repository/ZipLibraryBackupRepository.kt` (`JsonBackupHelper`, lines 249–309)
 
