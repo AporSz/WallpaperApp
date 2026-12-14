@@ -8,6 +8,7 @@ import com.example.wallpaperapp.domain.engine.WallpaperRenderer
 import com.example.wallpaperapp.domain.model.AppThemeMode
 import com.example.wallpaperapp.domain.model.LandscapeHandlingMode
 import com.example.wallpaperapp.domain.model.NormalizedRect
+import com.example.wallpaperapp.domain.model.QuoteFont
 import com.example.wallpaperapp.domain.model.Quote
 import com.example.wallpaperapp.domain.model.RenderConfig
 import com.example.wallpaperapp.domain.model.ScheduleConfig
@@ -188,6 +189,8 @@ class RotateWallpaperUseCaseTest {
     private lateinit var settingsRepository: FakeSettingsRepository
     private lateinit var renderer: FakeWallpaperRenderer
     private lateinit var applier: FakeWallpaperApplier
+    private lateinit var fontRepository: FakeFontRepository
+    private lateinit var fontShuffleEngine: CapturingFontShuffleEngine
     private lateinit var useCase: RotateWallpaperUseCase
 
     @Before
@@ -197,6 +200,8 @@ class RotateWallpaperUseCaseTest {
         settingsRepository = FakeSettingsRepository()
         renderer = FakeWallpaperRenderer()
         applier = FakeWallpaperApplier()
+        fontRepository = FakeFontRepository()
+        fontShuffleEngine = CapturingFontShuffleEngine()
 
         useCase = RotateWallpaperUseCase(
             quoteRepository = quoteRepository,
@@ -206,17 +211,32 @@ class RotateWallpaperUseCaseTest {
             imageShuffleEngine = ShuffleBagEngine(),
             wallpaperRenderer = renderer,
             wallpaperApplier = applier,
-            fontShuffleEngine = ShuffleBagEngine(),
-            fontRepository = FakeFontRepository()
+            fontShuffleEngine = fontShuffleEngine,
+            fontRepository = fontRepository
         )
     }
 
     private class FakeFontRepository : com.example.wallpaperapp.domain.repository.FontRepository {
+        var customFonts: List<com.example.wallpaperapp.domain.model.QuoteFont> = emptyList()
         override suspend fun saveCustomFont(uriString: String): com.example.wallpaperapp.domain.model.QuoteFont? = null
-        override suspend fun getCustomFonts(): List<com.example.wallpaperapp.domain.model.QuoteFont> = emptyList()
-        override fun observeCustomFonts(): Flow<List<com.example.wallpaperapp.domain.model.QuoteFont>> = MutableStateFlow(emptyList())
+        override suspend fun getCustomFonts(): List<com.example.wallpaperapp.domain.model.QuoteFont> = customFonts
+        override fun observeCustomFonts(): Flow<List<com.example.wallpaperapp.domain.model.QuoteFont>> = MutableStateFlow(customFonts)
         override suspend fun deleteCustomFont(id: String) {}
         override suspend fun resolveFontPath(fontId: String): String? = null
+    }
+
+    /** Captures the pool handed to selectNext so tests can assert what was shuffled. */
+    private class CapturingFontShuffleEngine : com.example.wallpaperapp.domain.engine.ShuffleEngine<QuoteFont> {
+        var lastPool: List<QuoteFont>? = null
+        private val delegate = ShuffleBagEngine<QuoteFont>()
+        override fun selectNext(
+            pool: List<QuoteFont>,
+            historyQueue: List<String>,
+            idProvider: (QuoteFont) -> String
+        ): Pair<QuoteFont, List<String>>? {
+            lastPool = pool
+            return delegate.selectNext(pool, historyQueue, idProvider)
+        }
     }
 
     @Test
@@ -325,6 +345,47 @@ class RotateWallpaperUseCaseTest {
         )
         assertTrue(settingsRepository.quoteQueue.isEmpty())
         assertTrue(settingsRepository.imageQueue.isEmpty())
+    }
+
+    // Issue #79-C: custom fonts with an existing backing file join the shuffle pool.
+    @Test
+    fun `invoke includes custom font with existing file in the shuffle pool`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+        settingsRepository.setShuffleFonts(true)
+
+        val tmp = java.io.File.createTempFile("custom_font", ".ttf").apply { writeBytes(byteArrayOf(0, 1, 0, 0)) }
+        fontRepository.customFonts = listOf(
+            QuoteFont("custom_uuid-1", "My Font", com.example.wallpaperapp.domain.model.FontType.CUSTOM_FILE, tmp.absolutePath)
+        )
+
+        useCase()
+
+        val pool = fontShuffleEngine.lastPool
+        assertTrue("pool should be captured", pool != null)
+        assertTrue("built-ins must still be present", pool!!.any { it.id == "builtin_sans" })
+        assertTrue("existing custom font must be in the pool", pool.any { it.id == "custom_uuid-1" })
+
+        tmp.delete()
+    }
+
+    // Issue #79-C: a custom font whose backing file is gone is excluded (never shuffled).
+    @Test
+    fun `invoke excludes custom font with missing file from the shuffle pool`() = runTest {
+        quoteRepository.quotes.add(Quote("q1", "Text 1"))
+        imageRepository.images.add(WallpaperImage("img1", "content://media/1"))
+        settingsRepository.setShuffleFonts(true)
+
+        fontRepository.customFonts = listOf(
+            QuoteFont("custom_dead", "Dead Font", com.example.wallpaperapp.domain.model.FontType.CUSTOM_FILE, "/nonexistent/gone.ttf")
+        )
+
+        useCase()
+
+        val pool = fontShuffleEngine.lastPool
+        assertTrue("pool should be captured", pool != null)
+        assertTrue("built-ins must still be present", pool!!.any { it.id == "builtin_sans" })
+        assertTrue("dead custom font must be excluded", pool.none { it.id == "custom_dead" })
     }
 
     @Test

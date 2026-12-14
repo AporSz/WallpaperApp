@@ -61,7 +61,15 @@ class RotateWallpaperUseCase(
             var updatedFontQueue: List<String>? = null
             val activeFontId = if (shuffleFonts) {
                 val fontQueue = settingsRepository.observeFontShuffleQueue().first()
-                val fontResult = fontShuffleEngine.selectNext(QuoteFont.BUILTIN_FONTS, fontQueue) { it.id }
+                // Pool is built fresh each rotation so added/removed custom fonts take effect
+                // without a restart. Custom fonts whose backing file is gone are excluded so a
+                // dead font is never shuffled; built-ins are never filtered.
+                val customFonts = fontRepository.getCustomFonts().filter { font ->
+                    val path = font.customFilePath
+                    path != null && java.io.File(path).exists()
+                }
+                val fontPool = QuoteFont.BUILTIN_FONTS + customFonts
+                val fontResult = fontShuffleEngine.selectNext(fontPool, fontQueue) { it.id }
                 if (fontResult != null) {
                     val (selectedFont, advancedFontQueue) = fontResult
                     updatedFontQueue = advancedFontQueue

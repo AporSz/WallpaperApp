@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -16,6 +17,8 @@ import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
+import java.io.File
+import java.nio.file.Files
 
 /**
  * Issue #80 / custom-font registry (Prompt 1): registry persistence and mapping logic,
@@ -106,5 +109,64 @@ class RoomFontRepositoryTest {
         val emitted = repo.observeCustomFonts().first()
         assertEquals(1, emitted.size)
         assertEquals("Font", emitted[0].name)
+    }
+
+    // --- Issue #75 font half: backing-file cleanup on delete (canonical containment) ---
+
+    @Test
+    fun `deleteCustomFont deletes backing file inside fontsDir and removes row`() = runTest {
+        val fontsDir = Files.createTempDirectory("fonts_del_test").toFile()
+        whenever(storage.fontsDir).thenReturn(fontsDir)
+        val backing = File(fontsDir, "custom_font_z.ttf").apply { writeBytes(byteArrayOf(0, 1, 0, 0)) }
+        dao.store.add(CustomFontEntity(id = "custom_z", displayName = "Z", filePath = backing.absolutePath, dateAdded = 0))
+        assertTrue(backing.exists())
+
+        repo.deleteCustomFont("custom_z")
+
+        assertTrue("row must be removed", repo.getCustomFonts().isEmpty())
+        assertFalse("backing file inside fontsDir must be deleted", backing.exists())
+    }
+
+    @Test
+    fun `deleteCustomFont does not delete file outside fontsDir but still removes row`() = runTest {
+        val fontsDir = Files.createTempDirectory("fonts_del_test2").toFile()
+        whenever(storage.fontsDir).thenReturn(fontsDir)
+        val outsideDir = Files.createTempDirectory("outside_fonts").toFile()
+        val outside = File(outsideDir, "precious.ttf").apply { writeBytes(byteArrayOf(0, 1, 0, 0)) }
+        dao.store.add(CustomFontEntity(id = "custom_out", displayName = "O", filePath = outside.absolutePath, dateAdded = 0))
+
+        repo.deleteCustomFont("custom_out")
+
+        assertTrue("row must be removed", repo.getCustomFonts().isEmpty())
+        assertTrue("file outside fontsDir must not be deleted", outside.exists())
+    }
+
+    @Test
+    fun `deleteCustomFont does not delete via dot-dot escape but still removes row`() = runTest {
+        val fontsDir = Files.createTempDirectory("fonts_del_test3").toFile()
+        whenever(storage.fontsDir).thenReturn(fontsDir)
+        val siblingDir = File(fontsDir.parentFile, "sibling_${System.nanoTime()}").apply { mkdirs() }
+        val victim = File(siblingDir, "victim.ttf").apply { writeBytes(byteArrayOf(0, 1, 0, 0)) }
+        val escaping = File(fontsDir, "../${siblingDir.name}/victim.ttf").path
+        dao.store.add(CustomFontEntity(id = "custom_esc", displayName = "E", filePath = escaping, dateAdded = 0))
+
+        repo.deleteCustomFont("custom_esc")
+
+        assertTrue("row must be removed", repo.getCustomFonts().isEmpty())
+        assertTrue("dot-dot escape must not delete a file outside fontsDir", victim.exists())
+
+        victim.delete(); siblingDir.delete()
+    }
+
+    @Test
+    fun `deleteCustomFont removes row without throwing when backing file already gone`() = runTest {
+        val fontsDir = Files.createTempDirectory("fonts_del_test4").toFile()
+        whenever(storage.fontsDir).thenReturn(fontsDir)
+        val missing = File(fontsDir, "gone.ttf") // never created
+        dao.store.add(CustomFontEntity(id = "custom_missing", displayName = "M", filePath = missing.absolutePath, dateAdded = 0))
+
+        repo.deleteCustomFont("custom_missing") // must not throw
+
+        assertTrue("row must still be removed", repo.getCustomFonts().isEmpty())
     }
 }
