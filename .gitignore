@@ -9,8 +9,9 @@
 /captures
 .externalNativeBuild
 
-# Kiro steering files
-.kiro/
+# Kiro: version steering only; ignore all other .kiro/ contents (may hold configs/secrets)
+/.kiro/*
+!/.kiro/steering/
 .kiroignore
 
 # Agent working logs
